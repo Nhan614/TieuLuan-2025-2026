@@ -1,7 +1,15 @@
-from sqlalchemy import Column, Integer, Float, String, Date, ForeignKey
+from sqlalchemy import (
+    Column,
+    Integer,
+    Float,
+    Date,
+    ForeignKey,
+    Enum,
+)
 from sqlalchemy.orm import relationship
 
 from app.database.session import Base
+from app.models.enums import RouteStatus, SolverName
 
 
 class Route(Base):
@@ -9,24 +17,52 @@ class Route(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
-    vehicle_id = Column(Integer, ForeignKey("vehicles.id"))
+    # Xe thực hiện tuyến
+    vehicle_id = Column(
+        Integer,
+        ForeignKey("vehicles.id"),
+        nullable=False
+    )
 
-    route_date = Column(Date)
+    # Ngày chạy tuyến
+    route_date = Column(Date, nullable=False)
 
+    # Bộ giải sử dụng
+    solver_name = Column(
+        Enum(SolverName),
+        default=SolverName.ORTOOLS,
+        nullable=False
+    )
+
+    # Giá trị hàm mục tiêu của OR-Tools
+    objective_value = Column(Float, default=0)
+
+    # Tổng quãng đường (km)
     total_distance = Column(Float, default=0)
 
+    # Tổng thời gian (phút)
     total_duration = Column(Integer, default=0)
 
+    # Số đơn giao
     total_orders = Column(Integer, default=0)
 
+    # Thời gian solver chạy (giây)
     solver_time = Column(Float, default=0)
 
-    status = Column(String(20), default="PLANNED")
+    # Trạng thái tuyến
+    status = Column(
+        Enum(RouteStatus),
+        default=RouteStatus.PLANNED,
+        nullable=False
+    )
 
-    vehicle = relationship("Vehicle", back_populates="routes")
+    vehicle = relationship(
+        "Vehicle",
+        back_populates="routes"
+    )
 
     route_details = relationship(
         "RouteDetail",
         back_populates="route",
-        cascade="all, delete-orphan",
+        cascade="all, delete-orphan"
     )

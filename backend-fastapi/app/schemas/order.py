@@ -1,16 +1,22 @@
+from typing import Optional
+
 from pydantic import BaseModel, ConfigDict
+
+from app.models.enums import OrderStatus
 
 
 class OrderBase(BaseModel):
     code: str
 
     customer_name: str
-    customer_phone: str
+    customer_phone: Optional[str] = None
 
     address: str
 
     latitude: float
     longitude: float
+
+    osm_node_id: Optional[str] = None
 
     demand: int
 
@@ -21,9 +27,9 @@ class OrderBase(BaseModel):
 
     priority: int = 1
 
-    status: str = "PENDING"
+    status: OrderStatus = OrderStatus.PENDING
 
-    note: str | None = None
+    note: Optional[str] = None
 
 
 class OrderCreate(OrderBase):
@@ -31,18 +37,19 @@ class OrderCreate(OrderBase):
 
 
 class OrderUpdate(BaseModel):
-    customer_name: str | None = None
-    customer_phone: str | None = None
-    address: str | None = None
-    latitude: float | None = None
-    longitude: float | None = None
-    demand: int | None = None
-    service_time: int | None = None
-    time_window_start: int | None = None
-    time_window_end: int | None = None
-    priority: int | None = None
-    status: str | None = None
-    note: str | None = None
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    address: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    osm_node_id: Optional[str] = None
+    demand: Optional[int] = None
+    service_time: Optional[int] = None
+    time_window_start: Optional[int] = None
+    time_window_end: Optional[int] = None
+    priority: Optional[int] = None
+    status: Optional[OrderStatus] = None
+    note: Optional[str] = None
 
 
 class OrderResponse(OrderBase):

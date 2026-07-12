@@ -1,16 +1,24 @@
+from typing import Optional
+
 from pydantic import BaseModel, ConfigDict
+
+from app.models.enums import VehicleType
 
 
 class VehicleBase(BaseModel):
     code: str
     name: str
-    type: str
+    vehicle_type: VehicleType
 
     capacity: int
     gross_weight: int
 
+    length: Optional[float] = None
+    width: Optional[float] = None
+    height: Optional[float] = None
+
+    average_speed: int = 40
     max_distance: int = 200
-    speed: int = 40
 
     working_start: int = 480
     working_end: int = 1080
@@ -25,15 +33,19 @@ class VehicleCreate(VehicleBase):
 
 
 class VehicleUpdate(BaseModel):
-    name: str | None = None
-    capacity: int | None = None
-    gross_weight: int | None = None
-    max_distance: int | None = None
-    speed: int | None = None
-    working_start: int | None = None
-    working_end: int | None = None
-    depot_id: int | None = None
-    is_active: int | None = None
+    name: Optional[str] = None
+    vehicle_type: Optional[VehicleType] = None
+    capacity: Optional[int] = None
+    gross_weight: Optional[int] = None
+    length: Optional[float] = None
+    width: Optional[float] = None
+    height: Optional[float] = None
+    average_speed: Optional[int] = None
+    max_distance: Optional[int] = None
+    working_start: Optional[int] = None
+    working_end: Optional[int] = None
+    depot_id: Optional[int] = None
+    is_active: Optional[int] = None
 
 
 class VehicleResponse(VehicleBase):

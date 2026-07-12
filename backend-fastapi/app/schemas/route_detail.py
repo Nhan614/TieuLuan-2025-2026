@@ -1,3 +1,5 @@
+from typing import Optional
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -8,17 +10,31 @@ class RouteDetailBase(BaseModel):
 
     sequence: int
 
-    arrival_time: int | None = None
+    arrival_time: Optional[int] = None
 
-    departure_time: int | None = None
+    departure_time: Optional[int] = None
 
     travel_distance: float = 0
 
     travel_time: int = 0
 
+    latitude: float
+
+    longitude: float
+
 
 class RouteDetailCreate(RouteDetailBase):
     pass
+
+
+class RouteDetailUpdate(BaseModel):
+    sequence: Optional[int] = None
+    arrival_time: Optional[int] = None
+    departure_time: Optional[int] = None
+    travel_distance: Optional[float] = None
+    travel_time: Optional[int] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
 class RouteDetailResponse(RouteDetailBase):

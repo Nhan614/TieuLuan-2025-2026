@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.repositories.route_repository import RouteRepository
-from app.schemas.route import RouteCreate
+from app.schemas.route import RouteCreate, RouteUpdate
 
 
 class RouteService:
@@ -17,3 +17,9 @@ class RouteService:
 
     def create(self, db: Session, route: RouteCreate):
         return self.repository.create(db, route)
+
+    def update(self, db: Session, route_id: int, route: RouteUpdate):
+        return self.repository.update(db, route_id, route)
+
+    def delete(self, db: Session, route_id: int):
+        return self.repository.delete(db, route_id)

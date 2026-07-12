@@ -3,8 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.database.init_db import init_db
-
-from app.routers.vehicle_router import router as vehicle_router
+from app.routers import api_router
 
 
 @asynccontextmanager
@@ -19,4 +18,4 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.include_router(vehicle_router)
+app.include_router(api_router, prefix="/api/v1")

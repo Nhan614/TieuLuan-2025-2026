@@ -11,7 +11,9 @@ python-dotenv
 
 ortools
 
+faker
+
 prometheus-fastapi-instrumentator
 
 pytest
-httpx
+httpx

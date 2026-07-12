@@ -19,3 +19,5 @@ app = FastAPI(
 )
 
 app.include_router(api_router, prefix="/api/v1")
+
+# python -m uvicorn app.main:app --reload

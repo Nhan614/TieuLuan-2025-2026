@@ -3,21 +3,28 @@ version: "3.9"
 services:
   postgres:
     image: postgres:16
-
     container_name: lastmile-postgres
-
     restart: unless-stopped
-
     environment:
       POSTGRES_DB: lastmile
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: 123456
-
     ports:
       - "5432:5432"
-
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
+  osrm:
+    image: osrm/osrm-backend:latest
+    container_name: lastmile-osrm
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      # Thay dấu . bằng dấu .. để nhảy ra ngoài thư mục gốc lấy đúng bản đồ
+      - ../osrm-data:/data
+    # Sửa lại đúng tên file ho-chi-minh.osrm thực tế của bạn
+    command: osrm-routed --algorithm mld /data/ho-chi-minh.osrm
 
 volumes:
   postgres_data:

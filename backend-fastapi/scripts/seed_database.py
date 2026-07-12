@@ -2,9 +2,13 @@ import json
 import random
 import sys
 import os
+import argparse
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from app.models.route import Route
+from app.models.route_detail import RouteDetail
 
 # Allow running from project root: python scripts/seed_database.py
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from faker import Faker
 from sqlalchemy.orm import Session
@@ -19,13 +23,56 @@ from app.models.enums import VehicleType, OrderStatus
 
 fake = Faker("vi_VN")
 
+SEED = 2026
+
+random.seed(SEED)
+Faker.seed(SEED)
+fake.seed_instance(SEED)
+
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 
-NUM_VEHICLES = 10
-NUM_ORDERS = 500
-NUM_RESTRICTIONS = 10
+# ---------------------------------------------------------------------------
+# Command Line Arguments
+# ---------------------------------------------------------------------------
+
+parser = argparse.ArgumentParser(
+    description="Seed database for Last Mile Delivery Benchmark"
+)
+
+parser.add_argument(
+    "--vehicles",
+    type=int,
+    default=10,
+    help="Number of vehicles"
+)
+
+parser.add_argument(
+    "--orders",
+    type=int,
+    default=500,
+    help="Number of orders"
+)
+
+parser.add_argument(
+    "--restrictions",
+    type=int,
+    default=10,
+    help="Number of region restrictions"
+)
+
+parser.add_argument(
+    "--reset",
+    action="store_true",
+    help="Delete all existing data before seeding"
+)
+
+args = parser.parse_args()
+
+NUM_VEHICLES = args.vehicles
+NUM_ORDERS = args.orders
+NUM_RESTRICTIONS = args.restrictions
 
 # Ho Chi Minh City bounding box (rough)
 LAT_MIN, LAT_MAX = 10.65, 10.90
@@ -73,6 +120,25 @@ def make_geojson_circle(lat: float, lon: float, radius_km: float) -> str:
 # ---------------------------------------------------------------------------
 # Seeding functions
 # ---------------------------------------------------------------------------
+def reset_database(db: Session):
+
+    print("🗑 Resetting database...")
+
+    db.query(RouteDetail).delete()
+
+    db.query(Route).delete()
+
+    db.query(Order).delete()
+
+    db.query(Vehicle).delete()
+
+    db.query(RegionRestriction).delete()
+
+    db.query(Depot).delete()
+
+    db.commit()
+
+    print("✓ Database reset completed")
 
 def seed_depot(db: Session) -> Depot:
     depot = Depot(
@@ -199,30 +265,48 @@ def seed_region_restrictions(db: Session) -> list[RegionRestriction]:
 # ---------------------------------------------------------------------------
 
 def seed():
-    print("\n🌱  Seeding database …")
 
-    # Ensure all tables exist
+    print("\n🌱 Seeding Last Mile Delivery Database...\n")
+
     init_db()
 
     db: Session = SessionLocal()
 
     try:
+
+        if args.reset:
+            reset_database(db)
+
         depot = seed_depot(db)
+
         seed_vehicles(db, depot.id)
+
         seed_orders(db)
+
         seed_region_restrictions(db)
 
         db.commit()
-        print("\n✅  Seed completed successfully!\n")
+
+        print("\n===================================")
+        print(" Seed completed successfully")
+        print("===================================")
+        print(f"Depot          : 1")
+        print(f"Vehicles       : {NUM_VEHICLES}")
+        print(f"Orders         : {NUM_ORDERS}")
+        print(f"Restrictions   : {NUM_RESTRICTIONS}")
+        print("===================================\n")
 
     except Exception as exc:
+
         db.rollback()
-        print(f"\n❌  Seed failed: {exc}\n")
+
+        print(f"\n❌ Seed failed: {exc}")
+
         raise
 
     finally:
-        db.close()
 
+        db.close()
 
 if __name__ == "__main__":
     seed()

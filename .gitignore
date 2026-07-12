@@ -1,0 +1,53 @@
+# ===========================
+# Python
+# ===========================
+**/__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+venv/
+.venv/
+env/
+
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ===========================
+# Java / Maven
+# ===========================
+**/target/
+*.class
+
+# IntelliJ
+.idea/
+*.iml
+
+# Eclipse
+.project
+.classpath
+.settings/
+
+# VS Code
+.vscode/
+
+# Maven Wrapper logs
+.mvn/wrapper/maven-wrapper.jar
+
+# ===========================
+# Environment
+# ===========================
+.env
+*.env
+
+# ===========================
+# Docker
+# ===========================
+*.log
+
+# ===========================
+# OS
+# ===========================
+.DS_Store
+Thumbs.db

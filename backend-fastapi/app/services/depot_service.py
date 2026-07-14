@@ -23,3 +23,11 @@ class DepotService:
 
     def delete(self, db: Session, depot_id: int):
         return self.repository.delete(db, depot_id)
+
+    def get_default_depot(self, db: Session):
+        depots = self.repository.get_all(db)
+
+        if not depots:
+            return None
+
+        return depots[0]

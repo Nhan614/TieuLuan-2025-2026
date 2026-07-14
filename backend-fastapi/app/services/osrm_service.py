@@ -101,16 +101,6 @@ class OSRMService:
         cls,
         coordinates: List[tuple[float, float]],
     ) -> Dict[str, Any]:
-        """
-        Lấy Distance Matrix.
-
-        coordinates:
-        [
-            (lat, lon),
-            (lat, lon),
-            ...
-        ]
-        """
 
         location_string = ";".join(
             f"{lon},{lat}"
@@ -124,6 +114,15 @@ class OSRMService:
         )
 
         response = requests.get(url)
+
+        print("================================")
+        print("OSRM URL:")
+        print(url)
+        print("Status:", response.status_code)
+        print("Response:")
+        print(response.text)
+        print("================================")
+
         response.raise_for_status()
 
         return response.json()

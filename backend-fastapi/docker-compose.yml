@@ -24,7 +24,11 @@ services:
       # Thay dấu . bằng dấu .. để nhảy ra ngoài thư mục gốc lấy đúng bản đồ
       - ../osrm-data:/data
     # Sửa lại đúng tên file ho-chi-minh.osrm thực tế của bạn
-    command: osrm-routed --algorithm mld /data/ho-chi-minh.osrm
+    command: >
+      osrm-routed
+      --algorithm mld
+      --max-table-size 1000
+      /data/ho-chi-minh.osrm
 
 volumes:
   postgres_data:

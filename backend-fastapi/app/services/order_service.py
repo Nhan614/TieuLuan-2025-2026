@@ -26,3 +26,11 @@ class OrderService:
 
     def get_pending_orders(self, db: Session):
         return self.repository.get_pending_orders(db)
+    
+    def get_default_depot(self, db: Session):
+        depots = self.repository.get_all(db)
+
+        if not depots:
+            return None
+
+        return depots[0]

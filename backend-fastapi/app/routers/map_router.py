@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from app.services.osrm_service import OSRMService
+from app.schemas.map import MatrixRequest
 
 router = APIRouter(
     prefix="/map",
@@ -112,6 +113,28 @@ def nearest(
         return OSRMService.get_nearest(
             latitude,
             longitude,
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=str(e),
+        )
+    
+@router.post("/table")
+def get_distance_matrix(request: MatrixRequest):
+    """
+    Trả về Distance Matrix từ OSRM.
+    """
+
+    try:
+        coordinates = [
+            (c.latitude, c.longitude)
+            for c in request.coordinates
+        ]
+
+        return OSRMService.get_distance_matrix(
+            coordinates
         )
 
     except Exception as e:

@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException, Query
 
-from app.services.osrm_service import OSRMService
-from app.schemas.map import MatrixRequest
+from ..schemas.api_response import ApiResponse
+from ..services.osrm_service import OSRMService
+from ..schemas.map import MatrixRequest
 
 router = APIRouter(
     prefix="/map",
@@ -9,18 +10,23 @@ router = APIRouter(
 )
 
 
-@router.get("/health")
+@router.get("/health", response_model=ApiResponse[dict])
 def health():
     """
     Kiểm tra OSRM có đang hoạt động không.
     """
-    return {
+    result = {
         "success": True,
         "osrm": OSRMService.health(),
     }
+    return ApiResponse(
+        status="success",
+        message="Kiểm tra kết nối OSRM thành công",
+        data=result,
+    )
 
 
-@router.get("/route")
+@router.get("/route", response_model=ApiResponse[dict])
 def get_route(
     start_lat: float = Query(...),
     start_lon: float = Query(...),
@@ -32,11 +38,16 @@ def get_route(
     """
 
     try:
-        return OSRMService.get_route(
+        result = OSRMService.get_route(
             start_lat,
             start_lon,
             end_lat,
             end_lon,
+        )
+        return ApiResponse(
+            status="success",
+            message="Lấy tuyến đường thành công",
+            data=result,
         )
 
     except Exception as e:
@@ -46,7 +57,7 @@ def get_route(
         )
 
 
-@router.get("/distance")
+@router.get("/distance", response_model=ApiResponse[dict])
 def get_distance(
     start_lat: float = Query(...),
     start_lon: float = Query(...),
@@ -58,11 +69,16 @@ def get_distance(
     """
 
     try:
-        return OSRMService.get_distance_duration(
+        result = OSRMService.get_distance_duration(
             start_lat,
             start_lon,
             end_lat,
             end_lon,
+        )
+        return ApiResponse(
+            status="success",
+            message="Lấy khoảng cách và thời gian thành công",
+            data=result,
         )
 
     except Exception as e:
@@ -72,7 +88,7 @@ def get_distance(
         )
 
 
-@router.get("/geometry")
+@router.get("/geometry", response_model=ApiResponse[dict])
 def get_geometry(
     start_lat: float = Query(...),
     start_lon: float = Query(...),
@@ -84,7 +100,7 @@ def get_geometry(
     """
 
     try:
-        return {
+        result = {
             "coordinates": OSRMService.get_geometry(
                 start_lat,
                 start_lon,
@@ -92,6 +108,11 @@ def get_geometry(
                 end_lon,
             )
         }
+        return ApiResponse(
+            status="success",
+            message="Lấy geometry thành công",
+            data=result,
+        )
 
     except Exception as e:
         raise HTTPException(
@@ -100,7 +121,7 @@ def get_geometry(
         )
 
 
-@router.get("/nearest")
+@router.get("/nearest", response_model=ApiResponse[dict])
 def nearest(
     latitude: float,
     longitude: float,
@@ -110,9 +131,14 @@ def nearest(
     """
 
     try:
-        return OSRMService.get_nearest(
+        result = OSRMService.get_nearest(
             latitude,
             longitude,
+        )
+        return ApiResponse(
+            status="success",
+            message="Tìm node gần nhất thành công",
+            data=result,
         )
 
     except Exception as e:
@@ -120,8 +146,9 @@ def nearest(
             status_code=500,
             detail=str(e),
         )
-    
-@router.post("/table")
+
+
+@router.post("/table", response_model=ApiResponse[dict])
 def get_distance_matrix(request: MatrixRequest):
     """
     Trả về Distance Matrix từ OSRM.
@@ -133,8 +160,13 @@ def get_distance_matrix(request: MatrixRequest):
             for c in request.coordinates
         ]
 
-        return OSRMService.get_distance_matrix(
+        result = OSRMService.get_distance_matrix(
             coordinates
+        )
+        return ApiResponse(
+            status="success",
+            message="Lấy ma trận khoảng cách thành công",
+            data=result,
         )
 
     except Exception as e:

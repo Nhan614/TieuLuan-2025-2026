@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database.dependencies import get_db
-from app.schemas.depot import (
+from ..database.dependencies import get_db
+from ..schemas.api_response import ApiResponse
+from ..schemas.depot import (
     DepotCreate,
     DepotUpdate,
     DepotResponse,
 )
-from app.services.depot_service import DepotService
+from ..services.depot_service import DepotService
 
 router = APIRouter(
     prefix="/depots",
@@ -17,27 +18,41 @@ router = APIRouter(
 service = DepotService()
 
 
-@router.get("/", response_model=list[DepotResponse])
+@router.get("/", response_model=ApiResponse[list[DepotResponse]])
 def get_all(db: Session = Depends(get_db)):
-    return service.get_all(db)
+    result = service.get_all(db)
+    return ApiResponse(
+        status="success",
+        message="Lấy danh sách depot thành công",
+        data=result,
+    )
 
 
-@router.get("/{depot_id}", response_model=DepotResponse)
+@router.get("/{depot_id}", response_model=ApiResponse[DepotResponse])
 def get_by_id(depot_id: int, db: Session = Depends(get_db)):
     depot = service.get_by_id(db, depot_id)
 
     if not depot:
         raise HTTPException(status_code=404, detail="Depot not found")
 
-    return depot
+    return ApiResponse(
+        status="success",
+        message="Lấy thông tin depot thành công",
+        data=depot,
+    )
 
 
-@router.post("/", response_model=DepotResponse, status_code=201)
+@router.post("/", response_model=ApiResponse[DepotResponse], status_code=201)
 def create(depot: DepotCreate, db: Session = Depends(get_db)):
-    return service.create(db, depot)
+    result = service.create(db, depot)
+    return ApiResponse(
+        status="success",
+        message="Tạo depot thành công",
+        data=result,
+    )
 
 
-@router.put("/{depot_id}", response_model=DepotResponse)
+@router.put("/{depot_id}", response_model=ApiResponse[DepotResponse])
 def update(
     depot_id: int,
     depot: DepotUpdate,
@@ -48,7 +63,11 @@ def update(
     if not result:
         raise HTTPException(status_code=404, detail="Depot not found")
 
-    return result
+    return ApiResponse(
+        status="success",
+        message="Cập nhật depot thành công",
+        data=result,
+    )
 
 
 @router.delete("/{depot_id}", status_code=200)
@@ -58,4 +77,8 @@ def delete(depot_id: int, db: Session = Depends(get_db)):
     if not deleted:
         raise HTTPException(status_code=404, detail="Depot not found")
 
-    return {"message": "Deleted successfully"}
+    return ApiResponse(
+        status="success",
+        message="Xóa depot thành công",
+        data=None,
+    )

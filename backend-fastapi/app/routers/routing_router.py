@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database.dependencies import get_db
-from app.services.routing_service import RoutingService
+from ..database.dependencies import get_db
+from ..schemas.api_response import ApiResponse
+from ..services.routing_service import RoutingService
 
 router = APIRouter(
     prefix="/routing",
@@ -10,7 +11,7 @@ router = APIRouter(
 )
 
 
-@router.post("/optimize")
+@router.post("/optimize", response_model=ApiResponse[dict])
 def optimize(
     db: Session = Depends(get_db),
 ):
@@ -20,8 +21,13 @@ def optimize(
 
     try:
         service = RoutingService()
+        result = service.optimize(db)
 
-        return service.optimize(db)
+        return ApiResponse(
+            status="success",
+            message="Tối ưu tuyến giao hàng thành công",
+            data=result,
+        )
 
     except ValueError as e:
         raise HTTPException(

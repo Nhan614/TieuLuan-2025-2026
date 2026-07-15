@@ -44,7 +44,7 @@ class OSRMService:
             "&steps=true"
         )
 
-        response = requests.get(url)
+        response = requests.get(url, timeout=10)
         response.raise_for_status()
 
         return response.json()
@@ -113,7 +113,7 @@ class OSRMService:
             "?annotations=distance,duration"
         )
 
-        response = requests.get(url)
+        response = requests.get(url, timeout=10)
 
         print("================================")
         print("OSRM URL:")
@@ -142,7 +142,7 @@ class OSRMService:
             f"{longitude},{latitude}"
         )
 
-        response = requests.get(url)
+        response = requests.get(url, timeout=10)
         response.raise_for_status()
 
         return response.json()

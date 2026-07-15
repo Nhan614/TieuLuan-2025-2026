@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.database.dependencies import get_db
-from app.schemas.region_restriction import (
+from ..database.dependencies import get_db
+from ..schemas.api_response import ApiResponse
+from ..schemas.region_restriction import (
     RegionRestrictionCreate,
     RegionRestrictionUpdate,
     RegionRestrictionResponse,
 )
-from app.services.restriction_service import RestrictionService
+from ..services.restriction_service import RestrictionService
 
 router = APIRouter(
     prefix="/region-restrictions",
@@ -17,12 +18,20 @@ router = APIRouter(
 service = RestrictionService()
 
 
-@router.get("/", response_model=list[RegionRestrictionResponse])
+@router.get("/", response_model=ApiResponse[list[RegionRestrictionResponse]])
 def get_all(db: Session = Depends(get_db)):
-    return service.get_all(db)
+    result = service.get_all(db)
+    return ApiResponse(
+        status="success",
+        message="Lấy danh sách vùng hạn chế thành công",
+        data=result,
+    )
 
 
-@router.get("/{restriction_id}", response_model=RegionRestrictionResponse)
+@router.get(
+    "/{restriction_id}",
+    response_model=ApiResponse[RegionRestrictionResponse],
+)
 def get_by_id(restriction_id: int, db: Session = Depends(get_db)):
     restriction = service.get_by_id(db, restriction_id)
 
@@ -31,21 +40,33 @@ def get_by_id(restriction_id: int, db: Session = Depends(get_db)):
             status_code=404, detail="Region restriction not found"
         )
 
-    return restriction
+    return ApiResponse(
+        status="success",
+        message="Lấy thông tin vùng hạn chế thành công",
+        data=restriction,
+    )
 
 
 @router.post(
-    "/", response_model=RegionRestrictionResponse, status_code=201
+    "/",
+    response_model=ApiResponse[RegionRestrictionResponse],
+    status_code=201,
 )
 def create(
     restriction: RegionRestrictionCreate,
     db: Session = Depends(get_db),
 ):
-    return service.create(db, restriction)
+    result = service.create(db, restriction)
+    return ApiResponse(
+        status="success",
+        message="Tạo vùng hạn chế thành công",
+        data=result,
+    )
 
 
 @router.put(
-    "/{restriction_id}", response_model=RegionRestrictionResponse
+    "/{restriction_id}",
+    response_model=ApiResponse[RegionRestrictionResponse],
 )
 def update(
     restriction_id: int,
@@ -59,7 +80,11 @@ def update(
             status_code=404, detail="Region restriction not found"
         )
 
-    return result
+    return ApiResponse(
+        status="success",
+        message="Cập nhật vùng hạn chế thành công",
+        data=result,
+    )
 
 
 @router.delete("/{restriction_id}", status_code=200)
@@ -71,4 +96,8 @@ def delete(restriction_id: int, db: Session = Depends(get_db)):
             status_code=404, detail="Region restriction not found"
         )
 
-    return {"message": "Deleted successfully"}
+    return ApiResponse(
+        status="success",
+        message="Xóa vùng hạn chế thành công",
+        data=None,
+    )

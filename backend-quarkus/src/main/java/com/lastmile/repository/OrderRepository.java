@@ -1,0 +1,19 @@
+package com.lastmile.repository;
+
+import com.lastmile.entity.Order;
+import com.lastmile.enums.OrderStatus;
+import io.quarkus.hibernate.orm.panache.PanacheRepository;
+import jakarta.enterprise.context.ApplicationScoped;
+
+import java.util.List;
+
+@ApplicationScoped
+public class OrderRepository implements PanacheRepository<Order> {
+
+    /**
+     * Lấy tất cả đơn hàng đang chờ xử lý (status = PENDING).
+     */
+    public List<Order> findPending() {
+        return list("status", OrderStatus.PENDING);
+    }
+}

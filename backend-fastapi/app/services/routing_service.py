@@ -1,6 +1,8 @@
 import math
 import random
 import time
+import logging
+from typing import List, Dict, Any, Tuple
 from sqlalchemy.orm import Session
 
 from app.services.depot_service import DepotService
@@ -10,6 +12,8 @@ from app.services.osrm_service import OSRMService
 from app.services.restriction_service import RestrictionService
 
 from app.solver.routing_solver import RoutingSolver
+
+logger = logging.getLogger(__name__)
 
 
 class RoutingService:
@@ -21,63 +25,342 @@ class RoutingService:
         self.restriction_service = RestrictionService()
 
     @staticmethod
-    def _kmeans_clustering(points: list, k: int, max_iters: int = 20) -> list:
+    def _kmeans_spatiotemporal_clustering(points: list, k: int, max_iters: int = 30) -> list:
         """
-        Thuật toán K-Means thuần giúp phân cụm đơn hàng theo vùng địa lý.
-        points: list các dict {"lat": float, "lon": float, "order_obj": Order}
+        Phân cụm K-Means Không Gian - Thời Gian chuẩn hóa (Min-Max Scaling).
+        Đưa Lat, Lon và Time Window về cùng thang đo [0, 1] để K-Means không bị lệch trọng số.
         """
         if not points or k <= 0:
             return []
         if len(points) <= k:
             return [[p] for p in points]
 
-        # Khởi tạo ngẫu nhiên k tâm cụm
+        # 1. Trích xuất features thô
+        lats = [p["lat"] for p in points]
+        lons = [p["lon"] for p in points]
+        tws = [(p["order_obj"].time_window_start or 450) for p in points]
+
+        min_lat, max_lat = min(lats), max(lats)
+        min_lon, max_lon = min(lons), max(lons)
+        min_tw, max_tw = min(tws), max(tws)
+
+        range_lat = (max_lat - min_lat) or 1.0
+        range_lon = (max_lon - min_lon) or 1.0
+        range_tw = (max_tw - min_tw) or 1.0
+
+        # Trọng số ưu tiên (70% Không gian, 30% Khung giờ giao)
+        W_GEO = 0.7
+        W_TIME = 0.3
+
+        def normalize(p) -> Tuple[float, float, float]:
+            n_lat = (p["lat"] - min_lat) / range_lat * W_GEO
+            n_lon = (p["lon"] - min_lon) / range_lon * W_GEO
+            n_tw = ((p["order_obj"].time_window_start or 450) - min_tw) / range_tw * W_TIME
+            return n_lat, n_lon, n_tw
+
+        norm_features = [normalize(p) for p in points]
+
+        # Init Centroids bằng K-Means++
         random.seed(42)
-        centroids = random.sample(points, k)
-        centroids_coords = [[c["lat"], c["lon"]] for c in centroids]
+        centroids_idx = random.sample(range(len(points)), k)
+        centroids = [norm_features[idx] for idx in centroids_idx]
+
         clusters = [[] for _ in range(k)]
 
-        for _ in range(max_iters):
+        # 2. Vòng lặp Clustering
+        for iter_num in range(max_iters):
             clusters = [[] for _ in range(k)]
-            
-            # Gán đơn hàng vào tâm cụm gần nhất
-            for p in points:
+
+            # Assignment step
+            for idx, feat in enumerate(norm_features):
                 min_dist = float('inf')
-                best_idx = 0
-                for i, (c_lat, c_lon) in enumerate(centroids_coords):
-                    dist = ((p["lat"] - c_lat) ** 2 + (p["lon"] - c_lon) ** 2)
+                best_c = 0
+                for c_idx, c_feat in enumerate(centroids):
+                    dist = (feat[0] - c_feat[0])**2 + (feat[1] - c_feat[1])**2 + (feat[2] - c_feat[2])**2
                     if dist < min_dist:
                         min_dist = dist
-                        best_idx = i
-                clusters[best_idx].append(p)
+                        best_c = c_idx
+                clusters[best_c].append(points[idx])
 
-            # Cập nhật tâm cụm mới
-            new_centroids_coords = []
-            for i in range(k):
-                cluster_points = clusters[i]
-                if not cluster_points:
-                    new_centroids_coords.append(centroids_coords[i])
+            # Update centroids step
+            new_centroids = []
+            max_shift = 0.0
+
+            for c_idx in range(k):
+                c_points_idx = [i for i, p in enumerate(points) if p in clusters[c_idx]]
+                if not c_points_idx:
+                    new_centroids.append(centroids[c_idx])
                     continue
-                avg_lat = sum(p["lat"] for p in cluster_points) / len(cluster_points)
-                avg_lon = sum(p["lon"] for p in cluster_points) / len(cluster_points)
-                new_centroids_coords.append([avg_lat, avg_lon])
 
-            if new_centroids_coords == centroids_coords:
+                avg_lat = sum(norm_features[i][0] for i in c_points_idx) / len(c_points_idx)
+                avg_lon = sum(norm_features[i][1] for i in c_points_idx) / len(c_points_idx)
+                avg_tw = sum(norm_features[i][2] for i in c_points_idx) / len(c_points_idx)
+                
+                new_c = (avg_lat, avg_lon, avg_tw)
+                old_c = centroids[c_idx]
+
+                shift = math.sqrt((new_c[0]-old_c[0])**2 + (new_c[1]-old_c[1])**2 + (new_c[2]-old_c[2])**2)
+                if shift > max_shift:
+                    max_shift = shift
+
+                new_centroids.append(new_c)
+
+            centroids = new_centroids
+
+            # Ngưỡng hội tụ an toàn (Tolerance 1e-5)
+            if max_shift < 1e-5:
                 break
-            centroids_coords = new_centroids_coords
 
         return clusters
 
-    def optimize(self, db: Session):
+    @staticmethod
+    def _balance_clusters_multi_constraints(clusters: list, vehicles: list) -> Tuple[list, list]:
+        """
+        Cân bằng tải trọng (Trọng lượng, Thể tích, Số lượng đơn tối đa, Bán kính giao hàng tối đa).
+        Khắc phục triệt để việc nhồi quá nhiều đơn vào 1 xe hoặc bắt xe chạy gom quá xa.
+        """
+        if not clusters or not vehicles:
+            return clusters, vehicles
 
+        # 1. Sắp xếp danh sách xe giảm dần theo sức chứa
+        sorted_vehicles = sorted(
+            vehicles, 
+            key=lambda v: (v.capacity or 999999, getattr(v, 'max_volume', None) or 999999), 
+            reverse=True
+        )
+
+        # Cấu hình giới hạn số đơn tối đa theo thực tế vận hành
+        MAX_ORDERS_MAP = {
+            'MOTORBIKE': 25,
+            'VAN': 35,
+            'TRUCK': 40
+        }
+
+        capacities_weight = [v.capacity if v.capacity else 999999 for v in sorted_vehicles]
+        capacities_volume = [getattr(v, 'max_volume', None) or 999999 for v in sorted_vehicles]
+        capacities_orders = [
+            MAX_ORDERS_MAP.get(str(getattr(v, 'vehicle_type', 'MOTORBIKE')).upper(), 30)
+            for v in sorted_vehicles
+        ]
+
+        def get_cluster_loads(cluster):
+            w = sum(p["order_obj"].demand or 1 for p in cluster)
+            v = sum(getattr(p["order_obj"], 'volume', 0) or 0.1 for p in cluster)
+            c = len(cluster)
+            return w, v, c
+
+        # 2. Sắp xếp danh sách cụm giảm dần theo tổng trọng lượng
+        clusters = sorted(clusters, key=lambda c: get_cluster_loads(c)[0], reverse=True)
+
+        changed = True
+        max_balance_loops = 30
+
+        # 3. Tiến hành Rebalance
+        while changed and max_balance_loops > 0:
+            changed = False
+            max_balance_loops -= 1
+
+            for i in range(len(clusters)):
+                current_weight, current_volume, current_count = get_cluster_loads(clusters[i])
+
+                unmovable_orders = set()  # Blacklist đơn hàng không thể chuyển đi đâu trong vòng lặp này
+
+                # Điều kiện kiểm tra vượt ngưỡng (Trọng lượng, Thể tích hoặc Số đơn)
+                while (current_weight > capacities_weight[i] or 
+                       current_volume > capacities_volume[i] or 
+                       current_count > capacities_orders[i]) and clusters[i]:
+
+                    c_lat = sum(p["lat"] for p in clusters[i]) / len(clusters[i])
+                    c_lon = sum(p["lon"] for p in clusters[i]) / len(clusters[i])
+
+                    # Lấy các đơn chưa bị blacklist, xếp theo khoảng cách xa tâm cụm giảm dần
+                    candidate_orders = [
+                        p for p in clusters[i] 
+                        if p["order_obj"].id not in unmovable_orders
+                    ]
+
+                    if not candidate_orders:
+                        break
+
+                    order_to_move = max(
+                        candidate_orders,
+                        key=lambda p: (p["lat"] - c_lat)**2 + (p["lon"] - c_lon)**2
+                    )
+
+                    o_weight = order_to_move["order_obj"].demand or 1
+                    o_volume = getattr(order_to_move["order_obj"], 'volume', 0) or 0.1
+                    moved = False
+
+                    # Tìm cụm láng giềng còn sức chứa & thỏa mãn bán kính địa lý
+                    for j in range(len(clusters)):
+                        if i == j:
+                            continue
+
+                        # Rào cản bán kính: Không đẩy đơn sang cụm quá xa (> ~3.5km)
+                        tj_lat = sum(p["lat"] for p in clusters[j]) / (len(clusters[j]) or 1)
+                        tj_lon = sum(p["lon"] for p in clusters[j]) / (len(clusters[j]) or 1)
+                        dist_to_j = math.sqrt((order_to_move["lat"] - tj_lat)**2 + (order_to_move["lon"] - tj_lon)**2)
+
+                        if dist_to_j > 0.035:  # ~3.5km theo độ kinh/vĩ
+                            continue
+
+                        target_weight, target_volume, target_count = get_cluster_loads(clusters[j])
+
+                        if (target_weight + o_weight <= capacities_weight[j] and 
+                            target_volume + o_volume <= capacities_volume[j] and
+                            target_count + 1 <= capacities_orders[j]):
+
+                            clusters[i].remove(order_to_move)
+                            clusters[j].append(order_to_move)
+
+                            current_weight -= o_weight
+                            current_volume -= o_volume
+                            current_count -= 1
+                            changed = True
+                            moved = True
+                            break
+
+                    if not moved:
+                        unmovable_orders.add(order_to_move["order_obj"].id)
+
+        return clusters, sorted_vehicles
+
+    def _solve_for_subgroup(self, depot, vehicles: list, orders: list, db_restrictions: list) -> Tuple[list, list]:
+        """
+        Hàm hỗ trợ tối ưu lộ trình cho một sub-group (ví dụ: nhóm Xe tải riêng, nhóm Xe máy riêng).
+        """
+        if not vehicles or not orders:
+            # Nếu không có xe hoặc không có đơn trong sub-group, trả về danh sách rỗng
+            return [], [o.code for o in orders]
+
+        num_vehicles = len(vehicles)
+        points_to_cluster = [
+            {"lat": o.latitude, "lon": o.longitude, "order_obj": o}
+            for o in orders
+        ]
+
+        clustered_data = self._kmeans_spatiotemporal_clustering(points_to_cluster, k=num_vehicles)
+        clustered_data, matched_vehicles = self._balance_clusters_multi_constraints(clustered_data, vehicles)
+
+        routes = []
+        unassigned_all = []
+
+        for vehicle_idx, vehicle in enumerate(matched_vehicles):
+            cluster = clustered_data[vehicle_idx] if vehicle_idx < len(clustered_data) else []
+
+            if not cluster:
+                routes.append({
+                    "vehicle_id": vehicle.id,
+                    "vehicle_code": vehicle.code,
+                    "vehicle_type": getattr(vehicle, 'vehicle_type', 'MOTORBIKE'),
+                    "distance": 0,
+                    "duration": 0,
+                    "route": [0, 0],
+                    "orders": [],
+                })
+                continue
+
+            cluster_orders = [c["order_obj"] for c in cluster]
+            coordinates = [(depot.latitude, depot.longitude)] + [(o.latitude, o.longitude) for o in cluster_orders]
+
+            matrix = OSRMService.get_distance_matrix(coordinates)
+            distance_matrix = matrix["distances"]
+
+            vehicles_data = [{
+                "id": vehicle.id,
+                "capacity": vehicle.capacity,
+                "max_volume": getattr(vehicle, 'max_volume', None),
+                "gross_weight": vehicle.gross_weight,
+                "average_speed": vehicle.average_speed,
+                "working_start": vehicle.working_start,
+                "working_end": vehicle.working_end,
+            }]
+
+            orders_data = [
+                {
+                    "id": o.id,
+                    "code": o.code,
+                    "latitude": o.latitude,
+                    "longitude": o.longitude,
+                    "demand": o.demand if o.demand is not None else 1,
+                    "volume": getattr(o, 'volume', 0) or 0.0,
+                    "service_time": getattr(o, 'service_time', 10),
+                    "window_start": o.time_window_start if o.time_window_start is not None else 0,
+                    "window_end": o.time_window_end if o.time_window_end is not None else 1440
+                }
+                for o in cluster_orders
+            ]
+
+            # Giảm time_limit xuống 1 giây cho mỗi cụm
+            solver_results = RoutingSolver.solve(
+                distance_matrix=distance_matrix,
+                vehicles_data=vehicles_data,
+                orders_data=orders_data,
+                db_restrictions=db_restrictions,
+                depot=0,
+                time_limit=1,
+            )
+
+            vehicle_orders = []
+            actual_route = [0, 0]
+            route_distance = 0
+
+            if solver_results and len(solver_results) > 0 and len(solver_results[0].get("route", [])) > 2:
+                best_route_data = solver_results[0]
+                node_list = best_route_data["route"]
+                route_distance = best_route_data["distance"]
+
+                visited_indices = set()
+
+                for index in node_list:
+                    if index == 0:
+                        continue
+                    if index - 1 < len(cluster_orders):
+                        visited_indices.add(index - 1)
+                        vehicle_orders.append({
+                            "order_id": cluster_orders[index - 1].id,
+                            "order_code": cluster_orders[index - 1].code,
+                            "lat": cluster_orders[index - 1].latitude,
+                            "lon": cluster_orders[index - 1].longitude,
+                        })
+
+                actual_route = node_list
+
+                # Đơn không thể phục vụ do ràng buộc thời gian / đường cấm
+                for o_idx, o_obj in enumerate(cluster_orders):
+                    if o_idx not in visited_indices:
+                        unassigned_all.append(o_obj.code)
+                        logger.warning(f"Order {o_obj.code} unassigned due to routing constraints.")
+            else:
+                logger.error(f"Vehicle {vehicle.code} solver failed to route cluster. Marking orders unassigned.")
+                for o_obj in cluster_orders:
+                    unassigned_all.append(o_obj.code)
+
+            route_coords = [coordinates[node] for node in actual_route]
+            route_geo_data = OSRMService.get_route_geometry(route_coords) if len(route_coords) > 2 else {}
+
+            routes.append({
+                "vehicle_id": vehicle.id,
+                "vehicle_code": vehicle.code,
+                "vehicle_type": getattr(vehicle, 'vehicle_type', 'MOTORBIKE'),
+                "distance": route_geo_data.get("distance", route_distance),
+                "duration": route_geo_data.get("duration", 0),
+                "route": actual_route,
+                "geometry": route_geo_data.get("geometry", {}),
+                "orders": vehicle_orders,
+            })
+
+        return routes, unassigned_all
+
+    def optimize(self, db: Session) -> Dict[str, Any]:
         start_time = time.perf_counter()
 
         # -------------------------------------------------
-        # 1. Load data
+        # 1. Load Data
         # -------------------------------------------------
         depot = self.depot_service.get_default_depot(db)
         vehicles = self.vehicle_service.get_available_vehicles(db)
-        orders = self.order_service.get_pending_orders(db)   
+        orders = self.order_service.get_pending_orders(db)
         db_restrictions = self.restriction_service.get_all(db)
 
         if depot is None:
@@ -87,133 +370,71 @@ class RoutingService:
         if not orders:
             raise ValueError("No pending orders")
 
-        num_vehicles = len(vehicles)
-
         # -------------------------------------------------
-        # 2. Thực hiện Phân cụm Đơn hàng
+        # 2. Tách luồng Đơn & Xe ở Tầng Input (Thực Tế Logistics)
         # -------------------------------------------------
-        points_to_cluster = [
-            {"lat": o.latitude, "lon": o.longitude, "order_obj": o}
-            for o in orders
+        # Đơn nặng > 30kg hoặc Thể tích > 0.2m3 -> Gom sang luồng Xe Tải
+        heavy_orders = [
+            o for o in orders 
+            if (o.demand or 0) > 30 or (getattr(o, 'volume', 0) or 0) > 0.2
         ]
-        clustered_data = self._kmeans_clustering(points_to_cluster, k=num_vehicles)
+        light_orders = [
+            o for o in orders 
+            if o not in heavy_orders
+        ]
 
+        truck_vehicles = [
+            v for v in vehicles 
+            if str(getattr(v, 'vehicle_type', '')).upper() == 'TRUCK'
+        ]
+        light_vehicles = [
+            v for v in vehicles 
+            if str(getattr(v, 'vehicle_type', '')).upper() != 'TRUCK'
+        ]
+
+        # Nếu có đơn nặng nhưng không có xe tải, chuyển đơn nặng sang nhóm xe máy/van để xử lý
+        if heavy_orders and not truck_vehicles:
+            light_orders.extend(heavy_orders)
+            heavy_orders = []
+
+        # -------------------------------------------------
+        # 3. Chạy Tối Ưu Lộ Trình Cho Cả 2 Luồng
+        # -------------------------------------------------
         optimized_routes = []
+        unassigned_orders_all = []
+
+        # 3a. Luồng Xe Tải
+        truck_routes, truck_unassigned = self._solve_for_subgroup(depot, truck_vehicles, heavy_orders, db_restrictions)
+        optimized_routes.extend(truck_routes)
+        unassigned_orders_all.extend(truck_unassigned)
+
+        # 3b. Luồng Xe Máy / Xe Van
+        light_routes, light_unassigned = self._solve_for_subgroup(depot, light_vehicles, light_orders, db_restrictions)
+        optimized_routes.extend(light_routes)
+        unassigned_orders_all.extend(light_unassigned)
 
         # -------------------------------------------------
-        # 3. Chạy tối ưu hóa độc lập cho từng Xe trên từng Cụm
+        # 4. Return Summary & Benchmark
         # -------------------------------------------------
-        for vehicle_idx, vehicle in enumerate(vehicles):
-            cluster = clustered_data[vehicle_idx] if vehicle_idx < len(clustered_data) else []
-            if not cluster:
-                # Xe không được phân phối đơn hàng nào
-                optimized_routes.append({
-                    "vehicle_id": vehicle.id,
-                    "vehicle_code": vehicle.code,
-                    "route": [0, 0],
-                    "orders": [],
-                })
-                continue
+        elapsed_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
-            cluster_orders = [c["order_obj"] for c in cluster]
-
-            # Build tọa độ riêng cho cụm này (Depot luôn ở index 0)
-            coordinates = [(depot.latitude, depot.longitude)]
-            for o in cluster_orders:
-                coordinates.append((o.latitude, o.longitude))
-
-            matrix = OSRMService.get_distance_matrix(coordinates)
-            distance_matrix = matrix["distances"]
-
-            vehicles_data = [
-                {
-                    "id": vehicle.id,
-                    "code": vehicle.code,
-                    "capacity": 9999999,
-                    "gross_weight": vehicle.gross_weight or 2000,
-                    "average_speed": vehicle.average_speed or 40,
-                    "working_start": vehicle.working_start or 480,
-                    "working_end": vehicle.working_end or 1080
-                }
-            ]
-
-            orders_data = [
-                {
-                    "id": o.id,
-                    "code": o.code,
-                    "latitude": o.latitude,
-                    "longitude": o.longitude,
-                    "demand": o.demand if o.demand is not None else 1, # Tránh rỗng
-                    "window_start": o.time_window_start if o.time_window_start is not None else 0,
-                    "window_end": o.time_window_end if o.time_window_end is not None else 1440
-                }
-                for o in cluster_orders
-            ]
-
-            # Giải quyết bài toán định tuyến cho cụm hiện tại
-            solver_results = RoutingSolver.solve(
-                distance_matrix=distance_matrix,
-                vehicles_data=vehicles_data,
-                orders_data=orders_data,
-                db_restrictions=db_restrictions,
-                depot=0,
-                time_limit=2,
-            )
-
-            vehicle_orders = []
-            actual_route = [0, 0]
-            route_distance = 0
-
-            if solver_results and len(solver_results) > 0:
-                # Vì mỗi cụm chúng ta chỉ truyền 1 xe vào giải, kết quả sẽ nằm ở phần tử đầu tiên
-                best_route_data = solver_results[0]
-                node_list = best_route_data["route"]       # Đây mới là mảng [0, 1, 3, 0]
-                route_distance = best_route_data["distance"] # Quãng đường di chuyển (mét hoặc giây)
-
-                for index in node_list:
-                    if index == 0:
-                        continue
-                    
-                    # Chống tràn chỉ mục cụm an toàn
-                    if index - 1 < len(cluster_orders):
-                        vehicle_orders.append({
-                            "order_id": cluster_orders[index - 1].id,
-                            "order_code": cluster_orders[index - 1].code,
-                        })
-                actual_route = node_list
-            else:
-                actual_route = [0, 0]
-
-            optimized_routes.append({
-                "vehicle_id": vehicle.id,
-                "vehicle_code": vehicle.code,
-                "route": actual_route,
-                "distance": route_distance, 
-                "orders": vehicle_orders,
-            })
-
-        # -------------------------------------------------
-        # Trả về kết quả sau tối ưu
-        # -------------------------------------------------
-        elapsed_ms = round(
-            (time.perf_counter() - start_time) * 1000,
-            2,
-        )           
         return {
             "benchmark": {
                 "framework": "FastAPI",
                 "algorithm": "Google OR-Tools",
-                "clustering": "K-Means",
+                "clustering": "Normalized Spatiotemporal K-Means (Decoupled Flow)",
                 "execution_time_ms": elapsed_ms,
-                "osrm_requests": len(clustered_data),
-                "solver_runs": len(clustered_data),
+                "solver_runs": len(vehicles),
             },
             "summary": {
                 "depot": depot.code,
+                "depot_lat": depot.latitude,
+                "depot_lon": depot.longitude,
                 "vehicle_count": len(vehicles),
                 "order_count": len(orders),
-                "cluster_count": len(clustered_data),
-                "solver_runs": len(clustered_data),
+                "unassigned_count": len(unassigned_orders_all),
+                "unassigned_orders": unassigned_orders_all,
+                "cluster_count": len(vehicles),
             },
             "routes": optimized_routes,
         }

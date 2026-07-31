@@ -74,6 +74,66 @@ NUM_VEHICLES = args.vehicles
 NUM_ORDERS = args.orders
 NUM_RESTRICTIONS = args.restrictions
 
+# Ho Chi Minh City bounding box
+LAT_MIN, LAT_MAX = 10.65, 10.90
+LON_MIN, LON_MAX = 106.55, 106.85
+
+# Thời gian làm việc
+WORKING_START = 480
+WORKING_END = 1080
+
+# Các cụm giao hàng mô phỏng
+CLUSTERS = [
+    {
+        "name": "District 1",
+        "center": (10.7769,106.7009),
+        "weight":22,
+        "sigma":0.004
+    },
+    {
+        "name":"District 3",
+        "center":(10.7868,106.6901),
+        "weight":15,
+        "sigma":0.006
+    },
+    {
+        "name":"Binh Thanh",
+        "center":(10.8106,106.7091),
+        "weight":16,
+        "sigma":0.008
+    },
+    {
+        "name":"Go Vap",
+        "center":(10.8387,106.6654),
+        "weight":12,
+        "sigma":0.010
+    },
+    {
+        "name":"District 7",
+        "center":(10.7298,106.7218),
+        "weight":13,
+        "sigma":0.009
+    },
+    {
+        "name":"Thu Duc",
+        "center":(10.8494,106.7718),
+        "weight":9,
+        "sigma":0.012
+    },
+    {
+        "name":"Tan Binh",
+        "center":(10.8015,106.6520),
+        "weight":8,
+        "sigma":0.009
+    },
+    {
+        "name":"Binh Tan",
+        "center":(10.7655,106.6118),
+        "weight":5,
+        "sigma":0.011
+    },
+]
+
 # Ho Chi Minh City bounding box (rough)
 LAT_MIN, LAT_MAX = 10.65, 10.90
 LON_MIN, LON_MAX = 106.55, 106.85
@@ -84,23 +144,55 @@ WORKING_END = 1080    # 18:00
 
 
 # ---------------------------------------------------------------------------
-# Helper functions
+# Helper functions  
 # ---------------------------------------------------------------------------
+def random_location():
 
-def random_lat() -> float:
-    return round(random.uniform(LAT_MIN, LAT_MAX), 6)
+    cluster = random.choices(
+        CLUSTERS,
+        weights=[c["weight"] for c in CLUSTERS],
+        k=1
+    )[0]
 
+    lat = round(
+        cluster["center"][0] + random.gauss(0, cluster["sigma"]),
+        6
+    )
 
-def random_lon() -> float:
-    return round(random.uniform(LON_MIN, LON_MAX), 6)
+    lon = round(
+        cluster["center"][1] + random.gauss(0, cluster["sigma"]),
+        6
+    )
 
+    return lat, lon
 
 def random_time_window():
-    """Return (start, end) in minutes, at least 60 min apart."""
-    start = random.randint(WORKING_START, WORKING_END - 120)
-    end = start + random.randint(60, 180)
-    end = min(end, WORKING_END)
-    return start, end
+    """
+    Sinh Time Window thực tế.
+    """
+
+    slots = [
+        (480, 600),   # 08:00-10:00
+        (600, 720),   # 10:00-12:00
+        (780, 900),   # 13:00-15:00
+        (900, 1080),  # 15:00-18:00
+    ]
+
+    weights = [35, 25, 20, 20]
+
+    begin, end = random.choices(
+        slots,
+        weights=weights,
+        k=1
+    )[0]
+
+    start = random.randint(begin, end - 60)
+
+    finish = start + random.randint(60, 120)
+
+    finish = min(finish, end)
+
+    return start, finish
 
 
 def make_geojson_circle(lat: float, lon: float, radius_km: float) -> str:
@@ -158,25 +250,54 @@ def seed_depot(db: Session) -> Depot:
 
 
 def seed_vehicles(db: Session, depot_id: int) -> list[Vehicle]:
-    vehicle_types = list(VehicleType)
+
     vehicles = []
 
-    for i in range(1, NUM_VEHICLES + 1):
-        vtype = vehicle_types[i % len(vehicle_types)]
+    # Phân bố phương tiện thực tế
+    vehicle_distribution = (
+        [VehicleType.MOTORBIKE] * 7 +
+        [VehicleType.VAN] * 2 +
+        [VehicleType.TRUCK]
+    )
+
+    for i in range(NUM_VEHICLES):
+
+        # Nếu số xe lớn hơn cấu hình thì mặc định thêm Motorbike
+        if i < len(vehicle_distribution):
+            vtype = vehicle_distribution[i]
+        else:
+            vtype = VehicleType.MOTORBIKE
 
         if vtype == VehicleType.MOTORBIKE:
-            capacity, gross_weight, speed, max_dist = 50, 150, 40, 100
-            length, width, height = 2.0, 0.8, 1.2
+            capacity = 40              # kg
+            gross_weight = 150         # kg
+            speed = 35                 # km/h
+            max_dist = 120             # km
+            length = 2.0
+            width = 0.8
+            height = 1.2
+
         elif vtype == VehicleType.VAN:
-            capacity, gross_weight, speed, max_dist = 500, 3500, 60, 300
-            length, width, height = 5.5, 2.0, 2.1
+            capacity = 400             # kg
+            gross_weight = 3500        # kg
+            speed = 45                 # km/h
+            max_dist = 250             # km
+            length = 5.5
+            width = 2.0
+            height = 2.1
+
         else:  # TRUCK
-            capacity, gross_weight, speed, max_dist = 2000, 10000, 50, 500
-            length, width, height = 8.0, 2.5, 3.0
+            capacity = 1500            # kg
+            gross_weight = 10000       # kg
+            speed = 35                 # km/h
+            max_dist = 300             # km
+            length = 8.0
+            width = 2.5
+            height = 3.0
 
         vehicle = Vehicle(
-            code=f"VEH-{i:03d}",
-            name=f"Xe {vtype.value.capitalize()} #{i:03d}",
+            code=f"VEH-{i+1:03d}",
+            name=f"Xe {vtype.value.capitalize()} #{i+1:03d}",
             vehicle_type=vtype,
             capacity=capacity,
             gross_weight=gross_weight,
@@ -190,33 +311,42 @@ def seed_vehicles(db: Session, depot_id: int) -> list[Vehicle]:
             depot_id=depot_id,
             is_active=1,
         )
+
         db.add(vehicle)
         vehicles.append(vehicle)
 
     db.flush()
-    print(f"  ✓ {len(vehicles)} Vehicles created")
-    return vehicles
 
+    motorbike = sum(v.vehicle_type == VehicleType.MOTORBIKE for v in vehicles)
+    van = sum(v.vehicle_type == VehicleType.VAN for v in vehicles)
+    truck = sum(v.vehicle_type == VehicleType.TRUCK for v in vehicles)
+
+    print(
+        f"  ✓ {len(vehicles)} Vehicles created "
+        f"(Motorbike={motorbike}, Van={van}, Truck={truck})"
+    )
+
+    return vehicles
 
 def seed_orders(db: Session) -> list[Order]:
     orders = []
 
     for i in range(1, NUM_ORDERS + 1):
         tw_start, tw_end = random_time_window()
-
+        lat, lon = random_location()
         order = Order(
             code=f"ORD-{i:05d}",
             customer_name=fake.name(),
             customer_phone=fake.phone_number(),
             address=fake.address(),
-            latitude=random_lat(),
-            longitude=random_lon(),
+            latitude=lat,
+            longitude=lon,
             osm_node_id=None,
-            demand=random.randint(1, 200),
-            service_time=random.choice([5, 10, 15]),
+            demand=random.choices([1,2,3,5,8], weights=[35,30,20,10,5])[0],
+            service_time=random.choices([5, 10, 15], weights=[60, 30, 10], k=1)[0],
             time_window_start=tw_start,
             time_window_end=tw_end,
-            priority=random.randint(1, 3),
+            priority=1,
             status=OrderStatus.PENDING,
             note=None,
         )
@@ -233,8 +363,7 @@ def seed_region_restrictions(db: Session) -> list[RegionRestriction]:
     vehicle_types = list(VehicleType)
 
     for i in range(1, NUM_RESTRICTIONS + 1):
-        lat = random_lat()
-        lon = random_lon()
+        lat, lon = random_location()
         radius_km = round(random.uniform(0.5, 5.0), 2)
         vtype = vehicle_types[i % len(vehicle_types)]
 

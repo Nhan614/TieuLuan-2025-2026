@@ -146,3 +146,42 @@ class OSRMService:
         response.raise_for_status()
 
         return response.json()
+
+    @classmethod
+    def get_route_geometry(
+        cls,
+        coordinates: List[tuple[float, float]],
+    ) -> Dict[str, Any]:
+        """
+        Get route geometry, distance, and duration for a list of coordinates.
+        """
+        if len(coordinates) < 2:
+            return {}
+
+        location_string = ";".join(
+            f"{lon},{lat}"
+            for lat, lon in coordinates
+        )
+
+        url = (
+            f"{cls.BASE_URL}/route/v1/driving/"
+            f"{location_string}"
+            "?overview=full"
+            "&geometries=geojson"
+            "&steps=true"
+        )
+
+        response = requests.get(url, timeout=10)
+        response.raise_for_status()
+
+        data = response.json()
+        if "routes" not in data or not data["routes"]:
+            return {}
+            
+        route = data["routes"][0]
+        return {
+            "distance": route.get("distance", 0),
+            "duration": route.get("duration", 0),
+            "geometry": route.get("geometry", {}),
+            "legs": route.get("legs", [])
+        }

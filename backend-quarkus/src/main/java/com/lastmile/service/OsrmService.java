@@ -41,12 +41,12 @@ public class OsrmService {
     // =========================================================
 
     /**
-     * Gọi OSRM Table API và trả về ma trận khoảng cách.
+     * Gọi OSRM Table API và trả về ma trận khoảng cách và thời gian.
      *
      * @param coordinates danh sách [lat, lon] – Depot ở index 0
-     * @return 2D array khoảng cách tính bằng mét
+     * @return Map chứa ma trận distances và durations tính bằng mét và giây
      */
-    public double[][] getDistanceMatrix(List<double[]> coordinates) {
+    public Map<String, double[][]> getDistanceMatrix(List<double[]> coordinates) {
         String locationStr = buildLocationString(coordinates);
         String url = baseUrl + "/table/v1/driving/" + locationStr + "?annotations=distance,duration";
 
@@ -67,16 +67,25 @@ public class OsrmService {
 
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode distancesNode = root.get("distances");
+            JsonNode durationsNode = root.get("durations");
 
             int n = distancesNode.size();
-            double[][] matrix = new double[n][n];
+            double[][] distanceMatrix = new double[n][n];
+            double[][] durationMatrix = new double[n][n];
+            
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < n; j++) {
-                    matrix[i][j] = distancesNode.get(i).get(j).asDouble();
+                    distanceMatrix[i][j] = distancesNode.get(i).get(j).asDouble();
+                    if (durationsNode != null && durationsNode.has(i) && durationsNode.get(i).has(j)) {
+                        durationMatrix[i][j] = durationsNode.get(i).get(j).asDouble();
+                    }
                 }
             }
             
-            return matrix;
+            Map<String, double[][]> result = new HashMap<>();
+            result.put("distances", distanceMatrix);
+            result.put("durations", durationMatrix);
+            return result;
 
         } catch (Exception e) {
             System.err.println("OSRM Table API error: " + e.getMessage());

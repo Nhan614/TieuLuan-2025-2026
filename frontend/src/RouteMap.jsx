@@ -181,7 +181,7 @@ const RouteMap = () => {
     let totalWeightUsed = 0;
 
     data.routes.forEach(r => {
-      totalWeightCap += r.weight_capacity || 1000;
+      totalWeightCap += r.weight_capacity || r.weight_capacity_kg || 1000;
       totalWeightUsed += r.weight_used || r.demand || 0;
 
       if (visibleVehicles.has(r.vehicle_code)) {
@@ -468,11 +468,12 @@ const RouteMap = () => {
                         icon={createOrderNumberedIcon(oIdx + 1, route.color)}
                       >
                         <Popup>
-                          <div style={{ fontFamily: 'sans-serif', fontSize: '12px' }}>
-                            <strong style={{ color: '#1e293b' }}>📦 Mã đơn: {order.order_code || `#${oIdx + 1}`}</strong><br/>
+                          <div style={{ fontFamily: 'sans-serif', fontSize: '12px', minWidth: '180px' }}>
+                            <strong style={{ color: '#1e293b' }}>📦 {order.order_code || `#${oIdx + 1}`}</strong><br/>
                             Thứ tự ghé thăm: <b style={{ color: route.color }}>Stop #{oIdx + 1}</b><br/>
-                            Dự kiến đến (ETA): <b>{order.eta || '08:30'}</b><br/>
-                            Khung giờ hẹn: <b>{order.time_window || '08:00 - 12:00'}</b>
+                            {order.address && <><span style={{ color: '#475569' }}>📍 {order.address}</span><br/></>}
+                            {order.demand != null && <>Khối lượng: <b>{order.demand} kg</b><br/></>}
+                            Khung giờ hẹn: <b>{order.time_window || '08:00 - 18:00'}</b>
                           </div>
                         </Popup>
                       </Marker>

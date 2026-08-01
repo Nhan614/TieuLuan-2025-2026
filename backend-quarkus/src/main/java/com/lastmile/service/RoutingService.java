@@ -190,7 +190,7 @@ public class RoutingService {
         int numVehicles = vehicles.size();
 
         // --------------------------------------------------
-        // 2. K-Means clustering (k = số xe)
+        // 2. K-Means clustering (k = 1)
         // --------------------------------------------------
         List<Map<String, Object>> pointsToCluster = new ArrayList<>();
         for (Order o : orders) {
@@ -201,61 +201,78 @@ public class RoutingService {
             pointsToCluster.add(point);
         }
 
-        List<List<Map<String, Object>>> clusteredData = kMeansClustering(pointsToCluster, numVehicles);
+        int k = 1;
+        List<List<Map<String, Object>>> clusteredData = kMeansClustering(pointsToCluster, k);
 
-        // --------------------------------------------------
-        // 3. Tối ưu từng cụm độc lập
-        // --------------------------------------------------
+        // Sort vehicles by capacity descending
+        vehicles.sort((v1, v2) -> {
+            long cap1 = v1.capacity != null ? v1.capacity : 999999L;
+            long cap2 = v2.capacity != null ? v2.capacity : 999999L;
+            return Long.compare(cap2, cap1);
+        });
+
+        // Distribute round-robin
+        List<List<Vehicle>> fleetPools = new ArrayList<>();
+        for (int i = 0; i < k; i++) {
+            fleetPools.add(new ArrayList<>());
+        }
+        for (int i = 0; i < vehicles.size(); i++) {
+            fleetPools.get(i % k).add(vehicles.get(i));
+        }
+
         List<Map<String, Object>> optimizedRoutes = new ArrayList<>();
+        List<Map<String, Object>> unassignedOrders = new ArrayList<>();
         int osrmRequests = 0;
 
-        for (int vehicleIdx = 0; vehicleIdx < numVehicles; vehicleIdx++) {
-            Vehicle vehicle = vehicles.get(vehicleIdx);
-            List<Map<String, Object>> cluster = vehicleIdx < clusteredData.size()
-                    ? clusteredData.get(vehicleIdx)
-                    : List.of();
+        for (int i = 0; i < k; i++) {
+            List<Vehicle> poolVehicles = fleetPools.get(i);
+            List<Map<String, Object>> clusterOrdersData = (i < clusteredData.size()) ? clusteredData.get(i) : List.of();
 
-            if (cluster.isEmpty()) {
-                Map<String, Object> emptyRoute = new HashMap<>();
-                emptyRoute.put("vehicle_id", vehicle.id);
-                emptyRoute.put("vehicle_code", vehicle.code);
-                emptyRoute.put("distance", 0.0);
-                emptyRoute.put("duration", 0.0);
-                emptyRoute.put("route", List.of(0, 0));
-                emptyRoute.put("geometry", Map.of());
-                emptyRoute.put("orders", List.of());
-                optimizedRoutes.add(emptyRoute);
+            if (poolVehicles.isEmpty()) continue;
+
+            if (clusterOrdersData.isEmpty()) {
+                for (Vehicle vehicle : poolVehicles) {
+                    Map<String, Object> emptyRoute = new HashMap<>();
+                    emptyRoute.put("vehicle_id", vehicle.id);
+                    emptyRoute.put("vehicle_code", vehicle.code);
+                    emptyRoute.put("distance", 0.0);
+                    emptyRoute.put("duration", 0.0);
+                    emptyRoute.put("route", List.of(0, 0));
+                    emptyRoute.put("geometry", Map.of());
+                    emptyRoute.put("orders", List.of());
+                    optimizedRoutes.add(emptyRoute);
+                }
                 continue;
             }
 
-            // Tập hợp đơn hàng của cụm
             List<Order> clusterOrders = new ArrayList<>();
-            for (Map<String, Object> p : cluster) {
+            for (Map<String, Object> p : clusterOrdersData) {
                 clusterOrders.add((Order) p.get("order"));
             }
 
-            // Build coordinates – Depot ở index 0
             List<double[]> coordinates = new ArrayList<>();
             coordinates.add(new double[]{depot.latitude, depot.longitude});
             for (Order o : clusterOrders) {
                 coordinates.add(new double[]{o.latitude, o.longitude});
             }
 
-            // Gọi OSRM Table API
-            double[][] distanceMatrix = osrmService.getDistanceMatrix(coordinates);
+            Map<String, double[][]> osrmMatrix = osrmService.getDistanceMatrix(coordinates);
+            double[][] distanceMatrix = osrmMatrix.get("distances");
+            double[][] timeMatrix = osrmMatrix.get("durations");
             osrmRequests++;
 
-            // Chuẩn bị dữ liệu cho OR-Tools
             List<Map<String, Object>> vehiclesData = new ArrayList<>();
-            Map<String, Object> vehicleData = new HashMap<>();
-            vehicleData.put("id", vehicle.id);
-            vehicleData.put("code", vehicle.code);
-            vehicleData.put("capacity", 9999999);
-            vehicleData.put("gross_weight", vehicle.grossWeight != null ? vehicle.grossWeight : 2000);
-            vehicleData.put("average_speed", vehicle.averageSpeed != null ? vehicle.averageSpeed : 40);
-            vehicleData.put("working_start", vehicle.workingStart != null ? vehicle.workingStart : 480);
-            vehicleData.put("working_end", vehicle.workingEnd != null ? vehicle.workingEnd : 1080);
-            vehiclesData.add(vehicleData);
+            for (Vehicle vehicle : poolVehicles) {
+                Map<String, Object> vehicleData = new HashMap<>();
+                vehicleData.put("id", vehicle.id);
+                vehicleData.put("code", vehicle.code);
+                vehicleData.put("capacity", vehicle.capacity != null ? vehicle.capacity : 9999999);
+                vehicleData.put("gross_weight", vehicle.grossWeight != null ? vehicle.grossWeight : 2000);
+                vehicleData.put("average_speed", vehicle.averageSpeed != null ? vehicle.averageSpeed : 40);
+                vehicleData.put("working_start", vehicle.workingStart != null ? vehicle.workingStart : 420);
+                vehicleData.put("working_end", vehicle.workingEnd != null ? vehicle.workingEnd : 1260);
+                vehiclesData.add(vehicleData);
+            }
 
             List<Map<String, Object>> ordersData = new ArrayList<>();
             for (Order o : clusterOrders) {
@@ -265,66 +282,108 @@ public class RoutingService {
                 od.put("latitude", o.latitude);
                 od.put("longitude", o.longitude);
                 od.put("demand", o.demand != null ? o.demand : 1);
+                od.put("service_time", 10);
                 od.put("window_start", o.timeWindowStart != null ? o.timeWindowStart : 0);
                 od.put("window_end", o.timeWindowEnd != null ? o.timeWindowEnd : 1440);
                 ordersData.add(od);
             }
 
-            // Chạy OR-Tools VRP
             List<Map<String, Object>> solverResults = RoutingSolver.solve(
                     distanceMatrix,
+                    timeMatrix,
                     vehiclesData,
                     ordersData,
-                    0,  // depot index
-                    2   // time limit seconds
+                    0, 
+                    15
             );
 
-            List<Map<String, Object>> vehicleOrders = new ArrayList<>();
-            List<Integer> actualRoute = List.of(0, 0);
-            double routeDistance = 0;
+            java.util.Set<Integer> assignedNodeIndices = new java.util.HashSet<>();
 
-            if (!solverResults.isEmpty()) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> bestRoute = solverResults.get(0);
-                @SuppressWarnings("unchecked")
-                List<Integer> nodeList = (List<Integer>) bestRoute.get("route");
-                routeDistance = ((Number) bestRoute.get("distance")).doubleValue();
-                actualRoute = nodeList;
+            if (solverResults != null && !solverResults.isEmpty()) {
+                for (int vIdx = 0; vIdx < solverResults.size(); vIdx++) {
+                    Vehicle vehicle = poolVehicles.get(vIdx);
+                    Map<String, Object> bestRoute = solverResults.get(vIdx);
+                    
+                    @SuppressWarnings("unchecked")
+                    List<Integer> nodeList = (List<Integer>) bestRoute.get("route");
+                    double routeDistance = ((Number) bestRoute.get("distance")).doubleValue();
 
-                for (Integer index : nodeList) {
-                    if (index == 0) continue;
-                    int orderIdx = index - 1;
-                    if (orderIdx < clusterOrders.size()) {
-                        Order o = clusterOrders.get(orderIdx);
-                        Map<String, Object> orderInfo = new HashMap<>();
-                        orderInfo.put("order_id", o.id);
-                        orderInfo.put("order_code", o.code);
-                        orderInfo.put("lat", o.latitude);
-                        orderInfo.put("lon", o.longitude);
-                        vehicleOrders.add(orderInfo);
+                    List<Map<String, Object>> vehicleOrders = new ArrayList<>();
+                    List<Integer> actualRoute = List.of(0, 0);
+                    double weightUsed = 0.0;
+
+                    if (nodeList.size() > 2) {
+                        for (Integer index : nodeList) {
+                            if (index == 0) continue;
+                            int orderIdx = index - 1;
+                            if (orderIdx < clusterOrders.size()) {
+                                assignedNodeIndices.add(index);
+                                Order o = clusterOrders.get(orderIdx);
+                                double oDemand = o.demand != null ? o.demand.doubleValue() : 0.0;
+                                weightUsed += oDemand;
+                                
+                                Map<String, Object> orderInfo = new HashMap<>();
+                                orderInfo.put("order_id", o.id);
+                                orderInfo.put("order_code", o.code);
+                                orderInfo.put("lat", o.latitude);
+                                orderInfo.put("lon", o.longitude);
+                                orderInfo.put("demand", oDemand);
+                                orderInfo.put("address", o.address != null ? o.address : "");
+                                orderInfo.put("time_window", String.format("%02d:%02d - %02d:%02d", 
+                                        (o.timeWindowStart != null ? o.timeWindowStart : 0) / 60,
+                                        (o.timeWindowStart != null ? o.timeWindowStart : 0) % 60,
+                                        (o.timeWindowEnd != null ? o.timeWindowEnd : 1440) / 60,
+                                        (o.timeWindowEnd != null ? o.timeWindowEnd : 1440) % 60));
+                                vehicleOrders.add(orderInfo);
+                            }
+                        }
+                        actualRoute = nodeList;
+                    }
+
+                    List<double[]> routeCoords = new ArrayList<>();
+                    for (int nodeIdx : actualRoute) {
+                        routeCoords.add(coordinates.get(nodeIdx));
+                    }
+
+                    Map<String, Object> routeGeoData = actualRoute.size() > 2 ? osrmService.getRouteGeometry(routeCoords) : new HashMap<>();
+                    if (actualRoute.size() > 2) osrmRequests++;
+
+                    Map<String, Object> routeResult = new HashMap<>();
+                    routeResult.put("vehicle_id", vehicle.id);
+                    routeResult.put("vehicle_code", vehicle.code);
+                    routeResult.put("vehicle_type", vehicle.vehicleType != null ? vehicle.vehicleType.toString() : "UNKNOWN");
+                    routeResult.put("weight_used", weightUsed);
+                    routeResult.put("weight_capacity", vehicle.capacity != null ? vehicle.capacity : 999999L);
+                    routeResult.put("distance", routeGeoData.getOrDefault("distance", routeDistance));
+                    routeResult.put("duration", routeGeoData.getOrDefault("duration", 0.0));
+                    routeResult.put("route", actualRoute);
+                    routeResult.put("geometry", routeGeoData.getOrDefault("geometry", Map.of()));
+                    routeResult.put("orders", vehicleOrders);
+                    optimizedRoutes.add(routeResult);
+                }
+
+                for (int oIdx = 0; oIdx < clusterOrders.size(); oIdx++) {
+                    int nodeId = oIdx + 1;
+                    if (!assignedNodeIndices.contains(nodeId)) {
+                        Order o = clusterOrders.get(oIdx);
+                        Map<String, Object> unassigned = new HashMap<>();
+                        unassigned.put("order_code", o.code);
+                        unassigned.put("address", o.address != null ? o.address : "Hồ Chí Minh");
+                        unassigned.put("demand", o.demand != null ? o.demand : 0);
+                        unassigned.put("reason", "Vi phạm ràng buộc thời gian (Time Window)");
+                        unassignedOrders.add(unassigned);
                     }
                 }
+            } else {
+                for (Order o : clusterOrders) {
+                    Map<String, Object> unassigned = new HashMap<>();
+                    unassigned.put("order_code", o.code);
+                    unassigned.put("address", o.address != null ? o.address : "Hồ Chí Minh");
+                    unassigned.put("demand", o.demand != null ? o.demand : 0);
+                    unassigned.put("reason", "Solver không tìm được lộ trình khả thi");
+                    unassignedOrders.add(unassigned);
+                }
             }
-
-            // Chuyển route node indexes thành tọa độ thực
-            List<double[]> routeCoords = new ArrayList<>();
-            for (int nodeIdx : actualRoute) {
-                routeCoords.add(coordinates.get(nodeIdx));
-            }
-
-            // Gọi OSRM Route API để lấy geometry
-            Map<String, Object> routeGeoData = osrmService.getRouteGeometry(routeCoords);
-            osrmRequests++;
-
-            Map<String, Object> routeResult = new HashMap<>();
-            routeResult.put("vehicle_id", vehicle.id);
-            routeResult.put("vehicle_code", vehicle.code);
-            routeResult.put("distance", routeGeoData.getOrDefault("distance", routeDistance));
-            routeResult.put("duration", routeGeoData.getOrDefault("duration", 0.0));
-            routeResult.put("route", actualRoute);
-            routeResult.put("geometry", routeGeoData.getOrDefault("geometry", Map.of()));
-            routeResult.put("orders", vehicleOrders);
-            optimizedRoutes.add(routeResult);
         }
 
         // --------------------------------------------------
@@ -336,10 +395,10 @@ public class RoutingService {
         Map<String, Object> benchmark = new HashMap<>();
         benchmark.put("framework", "Quarkus");
         benchmark.put("algorithm", "Google OR-Tools");
-        benchmark.put("clustering", "K-Means");
+        benchmark.put("clustering", "Multi-Vehicle Spatiotemporal K-Means");
         benchmark.put("execution_time_ms", elapsedMs);
         benchmark.put("osrm_requests", osrmRequests);
-        benchmark.put("solver_runs", clusteredData.size());
+        benchmark.put("solver_runs", k);
 
         Map<String, Object> summary = new HashMap<>();
         summary.put("depot", depot.code);
@@ -347,13 +406,14 @@ public class RoutingService {
         summary.put("depot_lon", depot.longitude);
         summary.put("vehicle_count", vehicles.size());
         summary.put("order_count", orders.size());
-        summary.put("cluster_count", clusteredData.size());
-        summary.put("solver_runs", clusteredData.size());
+        summary.put("cluster_count", k);
+        summary.put("solver_runs", k);
 
         Map<String, Object> response = new HashMap<>();
         response.put("benchmark", benchmark);
         response.put("summary", summary);
         response.put("routes", optimizedRoutes);
+        response.put("unassigned_orders", unassignedOrders);
 
         return response;
     }

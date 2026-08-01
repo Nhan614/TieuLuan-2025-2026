@@ -11,6 +11,7 @@ class RoutingSolver:
     def solve(
         distance_matrix: list[list[float]],
         vehicles_data: list[dict],
+        time_matrix: list[list[float]] | None = None,
         orders_data: list[dict] | None = None,
         db_restrictions: list | None = None,
         depot: int = 0,
@@ -84,20 +85,72 @@ class RoutingSolver:
 
         # =====================================================
         # Time Window
-        # TODO
         # =====================================================
 
+        if orders_data is not None and time_matrix is not None and len(time_matrix) > 0:
+            
+            horizon = 86400  # 24 hours in seconds
+            service_times = [0]
+            
+            for order in orders_data:
+                # time units to seconds
+                service_times.append(int(order.get("service_time", 10) * 60))
+
+            def time_callback(from_index, to_index):
+                from_node = manager.IndexToNode(from_index)
+                to_node = manager.IndexToNode(to_index)
+                travel_time = int(time_matrix[from_node][to_node])
+                return travel_time + service_times[from_node]
+
+            time_callback_index = routing.RegisterTransitCallback(time_callback)
+
+            routing.AddDimension(
+                time_callback_index,
+                10800,  # Max wait time (slack): 3 hours
+                horizon,  # Max total time per vehicle
+                False,  # Don't force start cumul to zero
+                "Time",
+            )
+            time_dimension = routing.GetDimensionOrDie("Time")
+
+            # Set Time Windows for each order node
+            for i, order in enumerate(orders_data):
+                node = i + 1  # Node 0 is depot, orders start from 1
+                index = manager.NodeToIndex(node)
+                w_start = int(order.get("window_start", 0) * 60)
+                w_end = int(order.get("window_end", 1440) * 60)
+                time_dimension.CumulVar(index).SetRange(w_start, w_end)
+
+            # Set Time Windows for each vehicle at the Depot
+            for vehicle_id, vehicle in enumerate(vehicles_data):
+                start_index = routing.Start(vehicle_id)
+                end_index = routing.End(vehicle_id)
+                v_start = int(vehicle.get("working_start", 0) * 60)
+                v_end = int(vehicle.get("working_end", 1440) * 60)
+
+                # Xe bắt đầu trong khung giờ làm việc
+                time_dimension.CumulVar(start_index).SetRange(v_start, v_end)
+                # Xe được phép về kho bất kỳ lúc nào trong horizon
+                # (không ép về trước working_end để tránh solver fail)
+                time_dimension.CumulVar(end_index).SetRange(v_start, horizon)
+
         # =====================================================
-        # Region Restriction
-        # TODO
+        # Disjunction: Cho phép bỏ qua node với penalty cao
+        # Không có bước này, OR-Tools bắt buộc GHÉ THĂM tất cả node.
+        # Nếu 1 đơn có time window không khả thi -> toàn cluster fail.
+        # Với AddDisjunction: solver ưu tiên ghé, nếu không thể thì bỏ (trả penalty).
         # =====================================================
+        PENALTY = 1_000_000_000  # Penalty rất cao để solver luôn ưu tiên ghé thăm
+        for node_idx in range(1, len(distance_matrix)):  # bỏ node 0 (depot)
+            index = manager.NodeToIndex(node_idx)
+            routing.AddDisjunction([index], PENALTY)
 
         search_parameters = (
             pywrapcp.DefaultRoutingSearchParameters()
         )
 
         search_parameters.first_solution_strategy = (
-            routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+            routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION
         )
 
         search_parameters.local_search_metaheuristic = (
@@ -120,6 +173,7 @@ class RoutingSolver:
             index = routing.Start(vehicle_id)
 
             route = []
+            dropped_nodes = []
 
             distance = 0
 
@@ -145,11 +199,18 @@ class RoutingSolver:
                 manager.IndexToNode(index)
             )
 
+            # Phát hiện các node bị drop (không xuất hiện trong route)
+            visited_nodes = set(route)
+            for node_idx in range(1, len(distance_matrix)):
+                if node_idx not in visited_nodes:
+                    dropped_nodes.append(node_idx)
+
             routes.append(
                 {
                     "vehicle_index": vehicle_id,
                     "route": route,
                     "distance": distance,
+                    "dropped_nodes": dropped_nodes,
                 }
             )
 

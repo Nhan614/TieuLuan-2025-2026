@@ -51,7 +51,7 @@ parser.add_argument(
 parser.add_argument(
     "--orders",
     type=int,
-    default=500,
+    default=200,
     help="Number of orders"
 )
 
@@ -139,8 +139,8 @@ LAT_MIN, LAT_MAX = 10.65, 10.90
 LON_MIN, LON_MAX = 106.55, 106.85
 
 # Time window boundaries (minutes from 00:00)
-WORKING_START = 480   # 08:00
-WORKING_END = 1080    # 18:00
+WORKING_START = 420   # 07:00 (Mở rộng ca làm việc)
+WORKING_END = 1260    # 21:00 (Mở rộng ca làm việc)
 
 
 # ---------------------------------------------------------------------------
@@ -172,13 +172,12 @@ def random_time_window():
     """
 
     slots = [
-        (480, 600),   # 08:00-10:00
-        (600, 720),   # 10:00-12:00
-        (780, 900),   # 13:00-15:00
-        (900, 1080),  # 15:00-18:00
+        (420, 720),   # 07:00-12:00 (Ca Sáng)
+        (780, 1080),  # 13:00-18:00 (Ca Chiều)
+        (1080, 1260), # 18:00-21:00 (Ca Tối)
     ]
 
-    weights = [35, 25, 20, 20]
+    weights = [45, 45, 10]
 
     begin, end = random.choices(
         slots,
@@ -186,9 +185,9 @@ def random_time_window():
         k=1
     )[0]
 
-    start = random.randint(begin, end - 60)
-
-    finish = start + random.randint(60, 120)
+    # Nới lỏng: Time window kéo dài từ 3 đến 5 tiếng
+    start = random.randint(begin, end - 180)
+    finish = start + random.randint(180, 300)
 
     finish = min(finish, end)
 
@@ -269,8 +268,8 @@ def seed_vehicles(db: Session, depot_id: int) -> list[Vehicle]:
             vtype = VehicleType.MOTORBIKE
 
         if vtype == VehicleType.MOTORBIKE:
-            capacity = 40              # kg
-            gross_weight = 150         # kg
+            capacity = 60              # kg
+            gross_weight = 200         # kg
             speed = 35                 # km/h
             max_dist = 120             # km
             length = 2.0

@@ -1,4 +1,5 @@
 from typing import List, Dict, Any
+import os
 
 import requests
 
@@ -8,7 +9,7 @@ class OSRMService:
     Service giao tiếp với OSRM.
     """
 
-    BASE_URL = "http://localhost:5000"
+    BASE_URL = os.environ.get("OSRM_BASE_URL", "http://localhost:5000")
 
     @classmethod
     def health(cls) -> bool:
@@ -114,17 +115,7 @@ class OSRMService:
         )
 
         response = requests.get(url, timeout=10)
-
-        print("================================")
-        print("OSRM URL:")
-        print(url)
-        print("Status:", response.status_code)
-        print("Response:")
-        print(response.text)
-        print("================================")
-
         response.raise_for_status()
-
         return response.json()
 
     @classmethod

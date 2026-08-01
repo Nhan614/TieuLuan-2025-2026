@@ -1,10 +1,17 @@
 version: "3.9"
 
+networks:
+  lastmile-network:
+    name: lastmile-network
+    driver: bridge
+
 services:
   postgres:
     image: postgres:16
     container_name: lastmile-postgres
     restart: unless-stopped
+    networks:
+      - lastmile-network
     environment:
       POSTGRES_DB: lastmile
       POSTGRES_USER: postgres
@@ -18,6 +25,8 @@ services:
     image: osrm/osrm-backend:latest
     container_name: lastmile-osrm
     restart: unless-stopped
+    networks:
+      - lastmile-network
     ports:
       - "5000:5000"
     volumes:
@@ -30,5 +39,25 @@ services:
       --max-table-size 1000
       /data/ho-chi-minh.osrm
 
+  backend-fastapi:
+    build: .
+    container_name: lastmile-fastapi
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "8000:8000"
+    environment:
+      # Kết nối đến các service trong cùng Docker network bằng tên service
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=lastmile
+      - DB_USER=postgres
+      - DB_PASSWORD=123456
+      - OSRM_BASE_URL=http://osrm:5000
+    depends_on:
+      - postgres
+      - osrm
+
 volumes:
-  postgres_data:
+  postgres_data:

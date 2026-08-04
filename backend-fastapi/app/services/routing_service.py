@@ -12,6 +12,11 @@ from app.services.osrm_service import OSRMService
 from app.services.restriction_service import RestrictionService
 
 from app.solver.routing_solver import RoutingSolver
+from app.utils.restriction_utils import (
+    arc_crosses_restriction,
+    vehicle_matches_restriction,
+    time_windows_overlap,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -225,6 +230,88 @@ class RoutingService:
 
         return clusters, sorted_vehicles
 
+    @staticmethod
+    def _build_forbidden_arcs(
+        coordinates: list,
+        orders_data: list,
+        vehicles: list,
+        db_restrictions: list,
+        depot_working_start: int = 420,
+        depot_working_end: int = 1260,
+    ) -> dict:
+        """
+        Xây dựng tập hợp các arc bị cấm cho từng loại xe.
+
+        Logic:
+          Với mỗi cặp (from_node, to_node):
+            Với mỗi restriction:
+              1. Arc có cắt đường cấm (LineString) không?
+              2. Nếu cắt → khung giờ có giao với giờ cấm không?
+              3. Nếu giao → đánh dấu arc này là FORBIDDEN cho vehicle_type tương ứng.
+
+        Trả về:
+            {
+              "TRUCK":     {(0, 2), (1, 3), ...},
+              "VAN":       {(0, 5)},
+              "MOTORBIKE": set(),
+            }
+        """
+        if not db_restrictions or not coordinates or not orders_data:
+            return {}
+
+        # Khởi tạo forbidden_arcs cho từng vehicle_type xuất hiện trong fleet
+        vehicle_types_in_fleet = set()
+        for v in vehicles:
+            vt = v.vehicle_type.value if hasattr(v.vehicle_type, "value") else str(v.vehicle_type)
+            vehicle_types_in_fleet.add(vt.upper())
+
+        forbidden_arcs: dict = {vt: set() for vt in vehicle_types_in_fleet}
+
+        n = len(coordinates)
+
+        for from_idx in range(n):
+            from_coord = coordinates[from_idx]  # (lat, lon)
+
+            for to_idx in range(n):
+                if from_idx == to_idx:
+                    continue
+
+                to_coord = coordinates[to_idx]
+
+                # Xác định khung giờ của node đích
+                if to_idx == 0:
+                    # Node 0 là depot
+                    tw_start = depot_working_start
+                    tw_end   = depot_working_end
+                else:
+                    order = orders_data[to_idx - 1]  # orders_data bắt đầu từ index 0
+                    tw_start = order.get("window_start", 0)
+                    tw_end   = order.get("window_end", 1440)
+
+                for restriction in db_restrictions:
+                    # Bước 1: Arc có cắt đường cấm?
+                    if not arc_crosses_restriction(from_coord, to_coord, restriction):
+                        continue
+
+                    # Bước 2: Khung giờ có giao với giờ cấm?
+                    if not time_windows_overlap(tw_start, tw_end, restriction.start_time, restriction.end_time):
+                        continue
+
+                    # Bước 3: Đánh dấu forbidden cho từng loại xe trong fleet
+                    for vehicle in vehicles:
+                        vt = vehicle.vehicle_type.value if hasattr(vehicle.vehicle_type, "value") else str(vehicle.vehicle_type)
+                        vt = vt.upper()
+                        if vt not in forbidden_arcs:
+                            continue
+                        if vehicle_matches_restriction(vt, vehicle.gross_weight, restriction):
+                            forbidden_arcs[vt].add((from_idx, to_idx))
+
+        total = sum(len(v) for v in forbidden_arcs.values())
+        if total > 0:
+            logger.info(f"Restriction check: {total} forbidden arcs built across {len(forbidden_arcs)} vehicle types.")
+
+        return forbidden_arcs
+
     def _solve_for_subgroup(self, depot, vehicles: list, orders: list, db_restrictions: list) -> Tuple[list, list]:
         """
         Hàm hỗ trợ tối ưu lộ trình cho một sub-group.
@@ -297,6 +384,7 @@ class RoutingService:
 
             vehicles_data = [{
                 "id": vehicle.id,
+                "vehicle_type": vehicle.vehicle_type.value if hasattr(vehicle.vehicle_type, "value") else str(vehicle.vehicle_type),
                 "capacity": vehicle.capacity,
                 "max_volume": getattr(vehicle, 'max_volume', None),
                 "gross_weight": vehicle.gross_weight,
@@ -320,13 +408,23 @@ class RoutingService:
                 for o in cluster_orders
             ]
 
+            # Xây dựng forbidden arcs từ đường cấm trước khi gọi solver
+            forbidden_arcs = self._build_forbidden_arcs(
+                coordinates=coordinates,
+                orders_data=orders_data,
+                vehicles=pool_vehicles,
+                db_restrictions=db_restrictions,
+                depot_working_start=depot.working_start,
+                depot_working_end=depot.working_end,
+            )
+
             # 10 giây cho mỗi Vùng là đủ nhanh và hiệu quả cho VRP với 3-4 xe
             solver_results = RoutingSolver.solve(
                 distance_matrix=distance_matrix,
                 time_matrix=time_matrix,
                 vehicles_data=vehicles_data,
                 orders_data=orders_data,
-                db_restrictions=db_restrictions,
+                forbidden_arcs_per_type=forbidden_arcs,
                 depot=0,
                 time_limit=10, 
             )
@@ -473,6 +571,27 @@ class RoutingService:
         # -------------------------------------------------
         elapsed_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
+        # Tính tổng số forbidden arcs được áp dụng (chỉ tính nhóm được chạy)
+        # (giá trị này phản ánh đường cấm có ảnh hưởng thực sự vào việc tối ưu)
+        restrictions_applied = sum(
+            len(v) for v in (
+                self._build_forbidden_arcs(
+                    coordinates=[(depot.latitude, depot.longitude)] + [(o.latitude, o.longitude) for o in orders],
+                    orders_data=[
+                        {
+                            "window_start": o.time_window_start if o.time_window_start is not None else 0,
+                            "window_end": o.time_window_end if o.time_window_end is not None else 1440,
+                        }
+                        for o in orders
+                    ],
+                    vehicles=vehicles,
+                    db_restrictions=db_restrictions,
+                    depot_working_start=depot.working_start,
+                    depot_working_end=depot.working_end,
+                ).values()
+            )
+        ) if db_restrictions else 0
+
         return {
             "benchmark": {
                 "framework": "FastAPI",
@@ -489,6 +608,8 @@ class RoutingService:
                 "order_count": len(orders),
                 "unassigned_count": len(unassigned_orders_all),
                 "cluster_count": len(vehicles),
+                "restriction_count": len(db_restrictions),
+                "restrictions_applied": restrictions_applied,
             },
             "unassigned_orders": unassigned_orders_all,
             "routes": optimized_routes,

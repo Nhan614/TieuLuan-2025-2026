@@ -1,0 +1,138 @@
+version: "3.9"
+
+# ============================================================
+# FULL STACK – Chạy toàn bộ hệ thống chỉ với 1 lệnh:
+#
+#   docker-compose -f docker-compose.full.yml up -d --build
+#
+# Dừng toàn bộ:
+#   docker-compose -f docker-compose.full.yml down
+# ============================================================
+
+networks:
+  lastmile-network:
+    name: lastmile-network
+    driver: bridge
+
+services:
+  # ──────────────────────────────────────────────
+  # Infrastructure
+  # ──────────────────────────────────────────────
+  postgres:
+    image: postgres:16
+    container_name: lastmile-postgres
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    environment:
+      POSTGRES_DB: lastmile
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 123456
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  osrm:
+    image: osrm/osrm-backend:latest
+    container_name: lastmile-osrm
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./osrm-data:/data
+    command: >
+      osrm-routed
+      --algorithm mld
+      --max-table-size 1000
+      /data/ho-chi-minh.osrm
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: lastmile-prometheus
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: lastmile-grafana
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  # ──────────────────────────────────────────────
+  # Applications
+  # ──────────────────────────────────────────────
+  backend-fastapi:
+    build:
+      context: ./backend-fastapi
+      dockerfile: Dockerfile
+    container_name: lastmile-fastapi
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_HOST=lastmile-postgres
+      - DB_PORT=5432
+      - DB_NAME=lastmile
+      - DB_USER=postgres
+      - DB_PASSWORD=123456
+      - OSRM_BASE_URL=http://lastmile-osrm:5000
+    depends_on:
+      - postgres
+      - osrm
+
+  backend-quarkus:
+    build:
+      context: ./backend-quarkus
+      dockerfile: Dockerfile
+    container_name: lastmile-quarkus
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "8080:8080"
+    environment:
+      - QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://lastmile-postgres:5432/lastmile?options=-c%20timezone=Asia/Ho_Chi_Minh
+      - QUARKUS_DATASOURCE_USERNAME=postgres
+      - QUARKUS_DATASOURCE_PASSWORD=123456
+      - OSRM_BASE_URL=http://lastmile-osrm:5000
+    depends_on:
+      - postgres
+      - osrm
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: lastmile-frontend
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend-fastapi
+      - backend-quarkus
+
+volumes:
+  postgres_data:
+  prometheus_data:
+  grafana_data:

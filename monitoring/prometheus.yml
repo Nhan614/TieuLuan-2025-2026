@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: 'fastapi'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['lastmile-fastapi:8000']
+
+  - job_name: 'quarkus'
+    metrics_path: '/q/metrics/prometheus'
+    static_configs:
+      - targets: ['lastmile-quarkus:8080']

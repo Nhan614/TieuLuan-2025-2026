@@ -1,44 +1,20 @@
 version: "3.9"
 
+# ============================================================
+# FastAPI Application Service
+#
+# Yêu cầu: Infrastructure đã được khởi động từ thư mục gốc
+#   cd ../ && docker-compose up -d
+#
+# Sau đó build và chạy app này:
+#   docker-compose up -d --build
+# ============================================================
+
 networks:
   lastmile-network:
-    name: lastmile-network
-    driver: bridge
+    external: true  # Join mạng do root docker-compose.yml tạo ra
 
 services:
-  postgres:
-    image: postgres:16
-    container_name: lastmile-postgres
-    restart: unless-stopped
-    networks:
-      - lastmile-network
-    environment:
-      POSTGRES_DB: lastmile
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: 123456
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
-  osrm:
-    image: osrm/osrm-backend:latest
-    container_name: lastmile-osrm
-    restart: unless-stopped
-    networks:
-      - lastmile-network
-    ports:
-      - "5000:5000"
-    volumes:
-      # Thay dấu . bằng dấu .. để nhảy ra ngoài thư mục gốc lấy đúng bản đồ
-      - ../osrm-data:/data
-    # Sửa lại đúng tên file ho-chi-minh.osrm thực tế của bạn
-    command: >
-      osrm-routed
-      --algorithm mld
-      --max-table-size 1000
-      /data/ho-chi-minh.osrm
-
   backend-fastapi:
     build: .
     container_name: lastmile-fastapi
@@ -48,16 +24,9 @@ services:
     ports:
       - "8000:8000"
     environment:
-      # Kết nối đến các service trong cùng Docker network bằng tên service
-      - DB_HOST=postgres
+      - DB_HOST=lastmile-postgres
       - DB_PORT=5432
       - DB_NAME=lastmile
       - DB_USER=postgres
       - DB_PASSWORD=123456
-      - OSRM_BASE_URL=http://osrm:5000
-    depends_on:
-      - postgres
-      - osrm
-
-volumes:
-  postgres_data:
+      - OSRM_BASE_URL=http://lastmile-osrm:5000

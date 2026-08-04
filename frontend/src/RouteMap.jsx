@@ -56,8 +56,8 @@ const generateDistinctColor = (index, total) => {
 
 // Helper nhận diện dòng xe & quy định lưu thông
 const getVehicleCategory = (route) => {
-  const rawType = typeof route.vehicle_type === 'object' 
-    ? route.vehicle_type?.value 
+  const rawType = typeof route.vehicle_type === 'object'
+    ? route.vehicle_type?.value
     : route.vehicle_type;
 
   const typeStr = String(rawType || '').toUpperCase();
@@ -72,7 +72,7 @@ const getVehicleCategory = (route) => {
       border: '#2563eb'
     };
   }
-  
+
   if (typeStr.includes('VAN')) {
     return {
       type: 'VAN',
@@ -108,10 +108,11 @@ const RouteMap = () => {
     setLoading(true);
     setError(null);
     const startTime = performance.now();
-    
+
     try {
-      const port = selectedBackend === 'fastapi' ? 8000 : 8080;
-      const response = await fetch(`http://localhost:${port}/api/v1/routing/optimize`, {
+      // Dùng proxy đã cấu hình trong nginx.conf thay vì hardcode localhost và port
+      const backendPrefix = selectedBackend === 'fastapi' ? '/fastapi' : '/quarkus';
+      const response = await fetch(`${backendPrefix}/api/v1/routing/optimize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
@@ -122,14 +123,14 @@ const RouteMap = () => {
 
       const responseJson = await response.json();
       const endTime = performance.now();
-      
+
       setResponseTime(Math.round(endTime - startTime));
       const result = responseJson.data || responseJson;
 
       if (result && result.routes) {
         const routeCount = result.routes.length;
         const initialVisible = new Set();
-        
+
         result.routes.forEach((r, idx) => {
           r.color = generateDistinctColor(idx, routeCount);
           initialVisible.add(r.vehicle_code);
@@ -173,7 +174,7 @@ const RouteMap = () => {
     if (!data || !data.routes) {
       return { totalDist: 0, totalDuration: 0, activeVehicles: 0, unassignedCount: 0, avgWeightUtil: 0 };
     }
-    
+
     let dist = 0;
     let dur = 0;
     let activeCount = 0;
@@ -208,7 +209,7 @@ const RouteMap = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw', overflow: 'hidden', fontFamily: 'Inter, system-ui, sans-serif', backgroundColor: '#0f172a' }}>
-      
+
       {/* 🟢 TOP BAR - CONTROL CENTER HEADER */}
       <header style={{ height: '56px', backgroundColor: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 20px', color: '#f8fafc', zIndex: 1100 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -223,8 +224,8 @@ const RouteMap = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', backgroundColor: '#0f172a', padding: '4px 10px', borderRadius: '6px', border: '1px solid #334155' }}>
             <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: '600' }}>ENGINE:</span>
-            <select 
-              value={backend} 
+            <select
+              value={backend}
               onChange={(e) => setBackend(e.target.value)}
               style={{ backgroundColor: 'transparent', color: '#38bdf8', border: 'none', fontWeight: '700', fontSize: '12px', outline: 'none', cursor: 'pointer' }}
             >
@@ -252,13 +253,13 @@ const RouteMap = () => {
 
       {/* 🟢 WORKSPACE: LEFT PANEL + MAP & TIMELINE */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        
+
         {/* 👈 LEFT PANEL (380px) */}
         <div style={{ width: '380px', backgroundColor: '#0f172a', borderRight: '1px solid #1e293b', display: 'flex', flexDirection: 'column', zIndex: 1000 }}>
-          
+
           {/* TAB HEADER */}
           <div style={{ display: 'flex', borderBottom: '1px solid #1e293b', backgroundColor: '#1e293b' }}>
-            <button 
+            <button
               onClick={() => setActiveTab('ROUTES')}
               style={{
                 flex: 1,
@@ -274,7 +275,7 @@ const RouteMap = () => {
             >
               🚚 Danh Sách Tuyến ({data?.routes?.length || 0})
             </button>
-            <button 
+            <button
               onClick={() => setActiveTab('UNASSIGNED')}
               style={{
                 flex: 1,
@@ -299,9 +300,9 @@ const RouteMap = () => {
               <div style={{ padding: '12px 14px', borderBottom: '1px solid #1e293b', backgroundColor: '#1e293b' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '4px', marginBottom: '8px' }}>
                   {['ALL', 'MOTORBIKE', 'VAN', 'TRUCK'].map((catKey) => (
-                    <button 
+                    <button
                       key={catKey}
-                      onClick={() => setFilterCategory(catKey)} 
+                      onClick={() => setFilterCategory(catKey)}
                       style={filterCategory === catKey ? activeFilterStyle : filterStyle}
                     >
                       {catKey === 'ALL' ? 'Tất cả' : catKey === 'MOTORBIKE' ? '🛵 Máy' : catKey === 'VAN' ? '🚐 Van' : '🚚 Tải'}
@@ -321,7 +322,7 @@ const RouteMap = () => {
               <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
                 {loading && <div style={{ color: '#94a3b8', fontSize: '12px', padding: '12px 0' }}>⏳ Đang tính toán ma trận khoảng cách OSRM & Tối ưu lộ trình...</div>}
                 {error && <div style={{ color: '#f87171', fontSize: '12px', padding: '10px', backgroundColor: '#450a0a', borderRadius: '6px' }}>⚠️ {error}</div>}
-                
+
                 {filteredRoutes.map((route) => {
                   const isVisible = visibleVehicles.has(route.vehicle_code);
                   const cat = getVehicleCategory(route);
@@ -330,7 +331,7 @@ const RouteMap = () => {
                   const weightPct = Math.min(100, Math.round((weightUsed / weightCap) * 100));
 
                   return (
-                    <div 
+                    <div
                       key={route.vehicle_code}
                       onClick={() => toggleVehicle(route.vehicle_code)}
                       style={{
@@ -405,7 +406,7 @@ const RouteMap = () => {
 
         {/* 👉 RIGHT AREA: MAP + GANTT TIMELINE */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }}>
-          
+
           {/* MAP CONTAINER */}
           <div style={{ flex: 1, width: '100%', height: '100%' }}>
             <MapContainer center={depotPos} zoom={12} style={{ height: '100%', width: '100%' }}>
@@ -418,9 +419,9 @@ const RouteMap = () => {
               <Marker position={depotPos} icon={depotIcon}>
                 <Popup>
                   <div style={{ fontFamily: 'sans-serif', padding: '2px' }}>
-                    <strong style={{ color: '#dc2626', fontSize: '14px' }}>🏢 Kho Tổng Hồ Chí Minh</strong><br/>
-                    <span style={{ fontSize: '12px', color: '#475569' }}>Mã Depot: DEPOT-HCM-01</span><br/>
-                    <hr style={{ margin: '6px 0', border: '0', borderTop: '1px solid #e2e8f0' }}/>
+                    <strong style={{ color: '#dc2626', fontSize: '14px' }}>🏢 Kho Tổng Hồ Chí Minh</strong><br />
+                    <span style={{ fontSize: '12px', color: '#475569' }}>Mã Depot: DEPOT-HCM-01</span><br />
+                    <hr style={{ margin: '6px 0', border: '0', borderTop: '1px solid #e2e8f0' }} />
                     <b>Khung giờ hoạt động:</b> 08:00 - 18:00
                   </div>
                 </Popup>
@@ -430,29 +431,29 @@ const RouteMap = () => {
               {data?.routes?.map((route, idx) => {
                 if (!visibleVehicles.has(route.vehicle_code)) return null;
 
-                const positions = route.geometry?.coordinates 
+                const positions = route.geometry?.coordinates
                   ? route.geometry.coordinates.map(coord => [coord[1], coord[0]])
                   : route.polyline || [];
-                
+
                 const cat = getVehicleCategory(route);
                 const ordersList = route.orders || route.stops || [];
 
                 return (
                   <React.Fragment key={route.vehicle_code || idx}>
                     {positions.length > 0 && (
-                      <Polyline 
-                        positions={positions} 
-                        color={route.color} 
-                        weight={5} 
+                      <Polyline
+                        positions={positions}
+                        color={route.color}
+                        weight={5}
                         opacity={0.85}
                       >
                         <Popup>
                           <div style={{ fontFamily: 'sans-serif', padding: '2px' }}>
                             <strong style={{ color: route.color, fontSize: '14px' }}>{route.vehicle_code} ({cat.label})</strong>
-                            <hr style={{ margin: '6px 0', border: '0', borderTop: '1px solid #e2e8f0' }}/>
+                            <hr style={{ margin: '6px 0', border: '0', borderTop: '1px solid #e2e8f0' }} />
                             <div style={{ fontSize: '12px', lineHeight: '1.6' }}>
-                              Tổng quãng đường: <b>{((route.distance || 0) / 1000).toFixed(2)} km</b><br/>
-                              Ước tính thời gian: <b>{Math.round((route.duration || 0) / 60)} phút</b><br/>
+                              Tổng quãng đường: <b>{((route.distance || 0) / 1000).toFixed(2)} km</b><br />
+                              Ước tính thời gian: <b>{Math.round((route.duration || 0) / 60)} phút</b><br />
                               Số đơn phục vụ: <b>{ordersList.length} đơn</b>
                             </div>
                           </div>
@@ -462,17 +463,17 @@ const RouteMap = () => {
 
                     {/* Order Stop Markers */}
                     {ordersList.map((order, oIdx) => (
-                      <Marker 
-                        key={`${route.vehicle_code}-${order.order_code || oIdx}-${oIdx}`} 
-                        position={[order.lat, order.lon]} 
+                      <Marker
+                        key={`${route.vehicle_code}-${order.order_code || oIdx}-${oIdx}`}
+                        position={[order.lat, order.lon]}
                         icon={createOrderNumberedIcon(oIdx + 1, route.color)}
                       >
                         <Popup>
                           <div style={{ fontFamily: 'sans-serif', fontSize: '12px', minWidth: '180px' }}>
-                            <strong style={{ color: '#1e293b' }}>📦 {order.order_code || `#${oIdx + 1}`}</strong><br/>
-                            Thứ tự ghé thăm: <b style={{ color: route.color }}>Stop #{oIdx + 1}</b><br/>
-                            {order.address && <><span style={{ color: '#475569' }}>📍 {order.address}</span><br/></>}
-                            {order.demand != null && <>Khối lượng: <b>{order.demand} kg</b><br/></>}
+                            <strong style={{ color: '#1e293b' }}>📦 {order.order_code || `#${oIdx + 1}`}</strong><br />
+                            Thứ tự ghé thăm: <b style={{ color: route.color }}>Stop #{oIdx + 1}</b><br />
+                            {order.address && <><span style={{ color: '#475569' }}>📍 {order.address}</span><br /></>}
+                            {order.demand != null && <>Khối lượng: <b>{order.demand} kg</b><br /></>}
                             Khung giờ hẹn: <b>{order.time_window || '08:00 - 18:00'}</b>
                           </div>
                         </Popup>
@@ -508,21 +509,21 @@ const RouteMap = () => {
                   <div key={r.vehicle_code} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '11px' }}>
                     <span style={{ width: '80px', fontWeight: 'bold', color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.vehicle_code}</span>
                     <div style={{ flex: 1, backgroundColor: '#0f172a', height: '16px', borderRadius: '4px', position: 'relative', overflow: 'hidden' }}>
-                      <div 
-                        style={{ 
-                          position: 'absolute', 
-                          top: 0, 
-                          bottom: 0, 
-                          left: '0%', 
-                          width: `${widthPct}%`, 
-                          backgroundColor: r.color, 
-                          borderRadius: '4px', 
-                          display: 'flex', 
-                          alignItems: 'center', 
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          bottom: 0,
+                          left: '0%',
+                          width: `${widthPct}%`,
+                          backgroundColor: r.color,
+                          borderRadius: '4px',
+                          display: 'flex',
+                          alignItems: 'center',
                           paddingLeft: '6px',
-                          color: '#fff', 
-                          fontSize: '9px', 
-                          fontWeight: 'bold' 
+                          color: '#fff',
+                          fontSize: '9px',
+                          fontWeight: 'bold'
                         }}
                       >
                         {durMin} phút ({r.orders?.length || r.stops?.length || 0} đơn)

@@ -1,8 +1,18 @@
-version: '3.8'
+version: "3.9"
+
+# ============================================================
+# Quarkus Application Service
+#
+# Yêu cầu: Infrastructure đã được khởi động từ thư mục gốc
+#   cd ../ && docker-compose up -d
+#
+# Sau đó build và chạy app này:
+#   docker-compose up -d --build
+# ============================================================
 
 networks:
   lastmile-network:
-    external: true   # Join mạng được tạo bởi backend-fastapi/docker-compose.yml
+    external: true  # Join mạng do root docker-compose.yml tạo ra
 
 services:
   backend-quarkus:
@@ -14,6 +24,8 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # Kết nối đến các service trong cùng Docker network bằng tên service
-      - QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://postgres:5432/lastmile
-      - OSRM_BASE_URL=http://osrm:5000
+      # Kết nối đến các service trong cùng Docker network bằng container_name
+      - QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://lastmile-postgres:5432/lastmile?options=-c%20timezone=Asia/Ho_Chi_Minh
+      - QUARKUS_DATASOURCE_USERNAME=postgres
+      - QUARKUS_DATASOURCE_PASSWORD=123456
+      - OSRM_BASE_URL=http://lastmile-osrm:5000

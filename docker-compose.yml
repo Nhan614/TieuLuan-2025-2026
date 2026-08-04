@@ -1,0 +1,91 @@
+version: "3.9"
+
+# ============================================================
+# Infrastructure Hub
+# Chứa tất cả các dịch vụ nền tảng dùng chung:
+#   postgres, osrm, prometheus, grafana
+#
+# Chạy file này TRƯỚC khi chạy từng backend:
+#   docker-compose up -d
+#
+# Sau đó, mỗi backend tự build/start:
+#   cd backend-fastapi  && docker-compose up -d --build
+#   cd backend-quarkus  && docker-compose up -d --build
+# ============================================================
+
+networks:
+  lastmile-network:
+    name: lastmile-network
+    driver: bridge
+
+services:
+  # ──────────────────────────────────────────────
+  # Database (dùng chung cho cả 2 backend)
+  # ──────────────────────────────────────────────
+  postgres:
+    image: postgres:16
+    container_name: lastmile-postgres
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    environment:
+      POSTGRES_DB: lastmile
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 123456
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  # ──────────────────────────────────────────────
+  # OSRM – Định tuyến bản đồ
+  # ──────────────────────────────────────────────
+  osrm:
+    image: osrm/osrm-backend:latest
+    container_name: lastmile-osrm
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./osrm-data:/data
+    command: >
+      osrm-routed
+      --algorithm mld
+      --max-table-size 1000
+      /data/ho-chi-minh.osrm
+
+  # ──────────────────────────────────────────────
+  # Monitoring – Prometheus + Grafana
+  # ──────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: lastmile-prometheus
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: lastmile-grafana
+    restart: unless-stopped
+    networks:
+      - lastmile-network
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  postgres_data:
+  prometheus_data:
+  grafana_data:

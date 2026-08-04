@@ -13,10 +13,18 @@ class RoutingSolver:
         vehicles_data: list[dict],
         time_matrix: list[list[float]] | None = None,
         orders_data: list[dict] | None = None,
-        db_restrictions: list | None = None,
+        forbidden_arcs_per_type: dict | None = None,
         depot: int = 0,
         time_limit: int = 2,
     ):
+        """
+        Google OR-Tools VRP Solver với hỗ trợ Forbidden Arc (đường cấm).
+
+        forbidden_arcs_per_type: dict có dạng
+            { "TRUCK": {(from_node, to_node), ...}, "VAN": {...} }
+        → Với mỗi xe, arc trong tập forbidden sẽ có cost = 999_999_999
+           (buộc solver tìm đường vòng hoặc bỏ node nếu không có đường nào khác).
+        """
 
         num_vehicles = len(vehicles_data)
 
@@ -29,23 +37,29 @@ class RoutingSolver:
         routing = pywrapcp.RoutingModel(manager)
 
         # =====================================================
-        # Distance Callback
+        # Arc Cost: Per-Vehicle (hỗ trợ Forbidden Arc)
         # =====================================================
 
-        def distance_callback(from_index, to_index):
+        FORBIDDEN_COST = 999_999_999  # Cost vô cực — bị cấm
 
-            from_node = manager.IndexToNode(from_index)
-            to_node = manager.IndexToNode(to_index)
+        def make_distance_callback(forbidden_set: set):
+            """Tạo callback riêng cho từng xe, có tích hợp forbidden arcs."""
+            def callback(from_index, to_index):
+                from_node = manager.IndexToNode(from_index)
+                to_node   = manager.IndexToNode(to_index)
+                if (from_node, to_node) in forbidden_set:
+                    return FORBIDDEN_COST
+                return int(distance_matrix[from_node][to_node])
+            return callback
 
-            return int(distance_matrix[from_node][to_node])
-
-        transit_callback = routing.RegisterTransitCallback(
-            distance_callback
-        )
-
-        routing.SetArcCostEvaluatorOfAllVehicles(
-            transit_callback
-        )
+        for v_idx, vehicle in enumerate(vehicles_data):
+            vtype = (vehicle.get("vehicle_type") or "MOTORBIKE").upper()
+            forbidden_set = (
+                forbidden_arcs_per_type.get(vtype, set())
+                if forbidden_arcs_per_type else set()
+            )
+            cb_idx = routing.RegisterTransitCallback(make_distance_callback(frozen := frozenset(forbidden_set)))
+            routing.SetArcCostEvaluatorOfVehicle(cb_idx, v_idx)
 
         # =====================================================
         # Capacity (Optional)

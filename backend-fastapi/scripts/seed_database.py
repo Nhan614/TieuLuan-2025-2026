@@ -194,17 +194,55 @@ def random_time_window():
     return start, finish
 
 
-def make_geojson_circle(lat: float, lon: float, radius_km: float) -> str:
-    """Return a minimal GeoJSON Point + radius as a JSON string (placeholder geometry)."""
+# Các tuyến đường mô phỏng tại TP.HCM (LineString — hướng ngang/dọc/chéo)
+# Format: [(lat_start, lon_start), (lat_end, lon_end)]
+# Mỗi tuyến đại diện cho 1 đoạn đường thực trong nội thành
+HCM_ROAD_SEGMENTS = [
+    # District 1 — Nguyễn Huệ (đường ngang, trung tâm)
+    {"name": "Nguyễn Huệ - Q1",         "start": (10.7769, 106.7009), "end": (10.7769, 106.7040)},
+    # District 1 — Lê Lợi (đường ngang)
+    {"name": "Lê Lợi - Q1",             "start": (10.7745, 106.6980), "end": (10.7745, 106.7050)},
+    # District 3 — Đinh Tiên Hoàng (đường dọc)
+    {"name": "Đinh Tiên Hoàng - Q.Bình Thạnh", "start": (10.7900, 106.7010), "end": (10.8050, 106.7020)},
+    # Bình Thạnh — Đinh Bộ Lĩnh (đường dọc)
+    {"name": "Đinh Bộ Lĩnh - Bình Thạnh","start": (10.8000, 106.7080), "end": (10.8150, 106.7090)},
+    # Gò Vấp — Quang Trung (đường chéo nhẹ)
+    {"name": "Quang Trung - Gò Vấp",    "start": (10.8300, 106.6600), "end": (10.8450, 106.6720)},
+    # Tân Bình — Hoàng Văn Thụ (đường ngang)
+    {"name": "Hoàng Văn Thụ - Tân Bình","start": (10.8010, 106.6500), "end": (10.8010, 106.6650)},
+    # District 7 — Nguyễn Văn Linh (đường ngang, dài)
+    {"name": "Nguyễn Văn Linh - Q7",    "start": (10.7280, 106.6900), "end": (10.7280, 106.7300)},
+    # Thủ Đức — Võ Văn Ngân (đường dọc)
+    {"name": "Võ Văn Ngân - Thủ Đức",   "start": (10.8400, 106.7700), "end": (10.8550, 106.7710)},
+    # Bình Tân — Kinh Dương Vương (đường ngang)
+    {"name": "Kinh Dương Vương - Bình Tân", "start": (10.7650, 106.6050), "end": (10.7650, 106.6350)},
+    # Q3 — Cách Mạng Tháng 8 (đường chéo)
+    {"name": "CMT8 - Q3",               "start": (10.7820, 106.6850), "end": (10.7950, 106.6950)},
+]
+
+
+def make_geojson_road_segment(road: dict) -> str:
+    """
+    Tạo GeoJSON LineString từ dict mô tả đoạn đường.
+    Thêm 1–2 điểm trung gian để LineString có >= 2 đoạn con (thực tế hơn).
+
+    road = { "name": ..., "start": (lat, lon), "end": (lat, lon) }
+    """
+    lat_s, lon_s = road["start"]
+    lat_e, lon_e = road["end"]
+
+    # Điểm trung gian (chia đôi đoạn đường)
+    lat_m = round((lat_s + lat_e) / 2, 6)
+    lon_m = round((lon_s + lon_e) / 2, 6)
+
+    # GeoJSON lưu [lon, lat]
     return json.dumps({
-        "type": "Feature",
-        "geometry": {
-            "type": "Point",
-            "coordinates": [lon, lat],
-        },
-        "properties": {
-            "radius_km": radius_km,
-        },
+        "type": "LineString",
+        "coordinates": [
+            [lon_s, lat_s],
+            [lon_m, lat_m],
+            [lon_e, lat_e],
+        ],
     })
 
 
@@ -358,33 +396,54 @@ def seed_orders(db: Session) -> list[Order]:
 
 
 def seed_region_restrictions(db: Session) -> list[RegionRestriction]:
+    """
+    Seed đường cấm xe tải theo khung giờ tại TP.HCM.
+
+    Mỗi restriction tương ứng với 1 đoạn đường thực (LineString),
+    áp dụng cho 1 loại xe cụ thể trong khung giờ cao điểm.
+    """
     restrictions = []
-    vehicle_types = list(VehicleType)
 
-    for i in range(1, NUM_RESTRICTIONS + 1):
-        lat, lon = random_location()
-        radius_km = round(random.uniform(0.5, 5.0), 2)
-        vtype = vehicle_types[i % len(vehicle_types)]
+    # Cấu hình cố định, thực tế hơn random
+    # Format: (road_index, vehicle_type, max_gross_weight_kg, start_min, end_min, description)
+    RESTRICTION_CONFIGS = [
+        # ── Xe Tải nặng (TRUCK > 10 tấn) cấm giờ sáng ──
+        (0, VehicleType.TRUCK,     10000, 360, 540,  "Cấm xe tải nặng giờ cao điểm sáng"),   # Nguyễn Huệ 6h–9h
+        (1, VehicleType.TRUCK,     10000, 360, 540,  "Cấm xe tải nặng giờ cao điểm sáng"),   # Lê Lợi 6h–9h
+        (2, VehicleType.TRUCK,      2500, 360, 600,  "Cấm xe tải vào trung tâm"),             # Đinh Tiên Hoàng 6h–10h
+        (3, VehicleType.TRUCK,      2500, 360, 600,  "Cấm xe tải vào trung tâm"),             # Đinh Bộ Lĩnh 6h–10h
+        # ── Xe Tải nặng cấm giờ chiều ──
+        (6, VehicleType.TRUCK,     10000, 960, 1200, "Cấm xe tải nặng giờ cao điểm chiều"),   # Nguyễn Văn Linh 16h–20h
+        (9, VehicleType.TRUCK,      2500, 900, 1080, "Cấm xe tải vào trung tâm chiều"),       # CMT8 15h–18h
+        # ── Xe Van (VAN > 3.5 tấn) cấm giờ sáng ──
+        (4, VehicleType.VAN,        3500, 420, 540,  "Cấm xe van tải nặng giờ sáng"),         # Quang Trung 7h–9h
+        (5, VehicleType.VAN,        3500, 420, 540,  "Cấm xe van tải nặng giờ sáng"),         # Hoàng Văn Thụ 7h–9h
+        # ── Xe Van cấm giờ chiều ──
+        (7, VehicleType.VAN,        3500, 960, 1140, "Cấm xe van tải nặng giờ chiều"),        # Võ Văn Ngân 16h–19h
+        (8, VehicleType.VAN,        3500, 960, 1140, "Cấm xe van tải nặng giờ chiều"),        # Kinh Dương Vương 16h–19h
+    ]
 
-        # Restriction window during rush hours
-        start_time = random.choice([420, 480, 630])   # 07:00, 08:00, 10:30
-        end_time = start_time + random.randint(60, 180)
+    num_to_seed = min(NUM_RESTRICTIONS, len(RESTRICTION_CONFIGS))
+
+    for i, cfg in enumerate(RESTRICTION_CONFIGS[:num_to_seed], start=1):
+        road_idx, vtype, max_weight, start_time, end_time, desc = cfg
+        road = HCM_ROAD_SEGMENTS[road_idx % len(HCM_ROAD_SEGMENTS)]
 
         restriction = RegionRestriction(
             code=f"RES-{i:03d}",
-            name=f"Khu vực hạn chế #{i:03d}",
+            name=f"{road['name']}",
             vehicle_type=vtype,
-            max_gross_weight=random.choice([1500, 3500, 5000, 10000]),
+            max_gross_weight=max_weight,
             start_time=start_time,
             end_time=end_time,
-            geometry=make_geojson_circle(lat, lon, radius_km),
-            description=f"Hạn chế xe {vtype.value} trong giờ cao điểm",
+            geometry=make_geojson_road_segment(road),
+            description=desc,
         )
         db.add(restriction)
         restrictions.append(restriction)
 
     db.flush()
-    print(f"  ✓ {len(restrictions)} Region Restrictions created")
+    print(f"  ✓ {len(restrictions)} Region Restrictions created (LineString geometry)")
     return restrictions
 
 

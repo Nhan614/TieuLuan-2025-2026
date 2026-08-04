@@ -15,47 +15,25 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/**
- * Google OR-Tools VRP Solver – mirror của routing_solver.py.
- *
- * <p>Thuật toán:
- * <ul>
- *   <li>First solution: PATH_CHEAPEST_ARC</li>
- *   <li>Local search: GUIDED_LOCAL_SEARCH</li>
- *   <li>Time limit: 2 giây</li>
- * </ul>
- */
 public class RoutingSolver {
 
-    // Load native OR-Tools library một lần khi class được nạp
     static {
         Loader.loadNativeLibraries();
     }
 
-    /**
-     * Giải bài toán VRP cho một cụm xe.
-     *
-     * @param distanceMatrix  Ma trận khoảng cách [n x n] tính bằng mét
-     * @param vehiclesData    Danh sách thông tin xe [{capacity, ...}]
-     * @param ordersData      Danh sách thông tin đơn hàng [{demand, ...}]
-     * @param depot           Node index của kho (luôn = 0)
-     * @param timeLimitSec    Giới hạn thời gian giải (giây)
-     * @return Danh sách kết quả mỗi xe: {vehicle_index, route, distance}
-     */
     public static List<Map<String, Object>> solve(
             double[][] distanceMatrix,
             double[][] timeMatrix,
             List<Map<String, Object>> vehiclesData,
             List<Map<String, Object>> ordersData,
+            Map<String, Set<String>> forbiddenArcsPerType,
             int depot,
             int timeLimitSec) {
 
         int numVehicles = vehiclesData.size();
 
-        // =====================================================
-        // Tạo RoutingIndexManager & RoutingModel
-        // =====================================================
         RoutingIndexManager manager = new RoutingIndexManager(
                 distanceMatrix.length,
                 numVehicles,
@@ -64,27 +42,29 @@ public class RoutingSolver {
 
         RoutingModel routing = new RoutingModel(manager);
 
-        // =====================================================
-        // Distance Callback
-        // =====================================================
-        final double[][] matrix = distanceMatrix;
+        final long FORBIDDEN_COST = 999_999_999L;
 
-        final int transitCallbackIndex = routing.registerTransitCallback(
-                (long fromIndex, long toIndex) -> {
-                    int fromNode = manager.indexToNode(fromIndex);
-                    int toNode = manager.indexToNode(toIndex);
-                    return (long) matrix[fromNode][toNode];
+        for (int vIdx = 0; vIdx < numVehicles; vIdx++) {
+            String vtype = (String) vehiclesData.get(vIdx).getOrDefault("vehicle_type", "MOTORBIKE");
+            Set<String> forbiddenSet = forbiddenArcsPerType != null ? forbiddenArcsPerType.getOrDefault(vtype, Set.of()) : Set.of();
+            
+            final double[][] matrix = distanceMatrix;
+            
+            int cbIdx = routing.registerTransitCallback((long fromIndex, long toIndex) -> {
+                int fromNode = manager.indexToNode(fromIndex);
+                int toNode = manager.indexToNode(toIndex);
+                if (forbiddenSet.contains(fromNode + "-" + toNode)) {
+                    return FORBIDDEN_COST;
                 }
-        );
+                return (long) matrix[fromNode][toNode];
+            });
+            
+            routing.setArcCostEvaluatorOfVehicle(cbIdx, vIdx);
+        }
 
-        routing.setArcCostEvaluatorOfAllVehicles(transitCallbackIndex);
-
-        // =====================================================
-        // Capacity Constraint (mirror Python: capacity = 9999999)
-        // =====================================================
         if (ordersData != null && !ordersData.isEmpty()) {
             long[] demands = new long[1 + ordersData.size()];
-            demands[0] = 0; // Depot demand = 0
+            demands[0] = 0;
 
             for (int i = 0; i < ordersData.size(); i++) {
                 Object demandObj = ordersData.get(i).getOrDefault("demand", 1);
@@ -107,26 +87,23 @@ public class RoutingSolver {
 
             routing.addDimensionWithVehicleCapacity(
                     demandCallbackIndex,
-                    0,          // slack = 0
-                    capacities, // vehicle capacities
-                    true,       // start cumul to zero
+                    0,
+                    capacities,
+                    true,
                     "Capacity"
             );
         }
 
-        // =====================================================
-        // Time Window
-        // =====================================================
         if (ordersData != null && !ordersData.isEmpty() && timeMatrix != null && timeMatrix.length > 0) {
-            long horizon = 86400L; // 24 hours in seconds
+            long horizon = 86400L;
             
             long[] serviceTimes = new long[1 + ordersData.size()];
-            serviceTimes[0] = 0; // Depot service time = 0
+            serviceTimes[0] = 0;
             
             for (int i = 0; i < ordersData.size(); i++) {
                 Object serviceObj = ordersData.get(i).getOrDefault("service_time", 10);
                 long serviceTimeMin = serviceObj instanceof Number ? ((Number) serviceObj).longValue() : 10L;
-                serviceTimes[i + 1] = serviceTimeMin * 60L; // convert to seconds
+                serviceTimes[i + 1] = serviceTimeMin * 60L;
             }
 
             final double[][] tMatrix = timeMatrix;
@@ -143,14 +120,13 @@ public class RoutingSolver {
 
             routing.addDimension(
                     timeCallbackIndex,
-                    10800,      // slack max: 3 hours
-                    horizon,    // capacity (max total time)
-                    false,      // force start cumul to zero
+                    10800,
+                    horizon,
+                    false,
                     "Time"
             );
             RoutingDimension timeDimension = routing.getDimensionOrDie("Time");
 
-            // Set time windows for each order node
             for (int i = 0; i < ordersData.size(); i++) {
                 int node = i + 1;
                 long index = manager.nodeToIndex(node);
@@ -164,7 +140,6 @@ public class RoutingSolver {
                 timeDimension.cumulVar(index).setRange(wStartMin * 60L, wEndMin * 60L);
             }
 
-            // Set time windows for each vehicle at depot
             for (int vehicleId = 0; vehicleId < numVehicles; vehicleId++) {
                 long startIndex = routing.start(vehicleId);
                 long endIndex = routing.end(vehicleId);
@@ -173,16 +148,19 @@ public class RoutingSolver {
                 Object vEndObj = vehiclesData.get(vehicleId).getOrDefault("working_end", 1440);
                 
                 long vStartMin = vStartObj instanceof Number ? ((Number) vStartObj).longValue() : 0L;
-                long vEndMin = vEndObj instanceof Number ? ((Number) vEndObj).longValue() : 1440L;
+                // long vEndMin = vEndObj instanceof Number ? ((Number) vEndObj).longValue() : 1440L;
                 
-                timeDimension.cumulVar(startIndex).setRange(vStartMin * 60L, vEndMin * 60L);
-                timeDimension.cumulVar(endIndex).setRange(vStartMin * 60L, vEndMin * 60L);
+                timeDimension.cumulVar(startIndex).setRange(vStartMin * 60L, horizon);
+                timeDimension.cumulVar(endIndex).setRange(vStartMin * 60L, horizon);
             }
         }
 
-        // =====================================================
-        // Search Parameters – giống hệt Python config
-        // =====================================================
+        final long PENALTY = 1_000_000_000L;
+        for (int nodeIdx = 1; nodeIdx < distanceMatrix.length; nodeIdx++) {
+            long index = manager.nodeToIndex(nodeIdx);
+            routing.addDisjunction(new long[]{index}, PENALTY);
+        }
+
         RoutingSearchParameters searchParameters = main.defaultRoutingSearchParameters()
                 .toBuilder()
                 .setFirstSolutionStrategy(FirstSolutionStrategy.Value.PARALLEL_CHEAPEST_INSERTION)
@@ -196,9 +174,6 @@ public class RoutingSolver {
             return List.of();
         }
 
-        // =====================================================
-        // Trích xuất kết quả
-        // =====================================================
         List<Map<String, Object>> routes = new ArrayList<>();
 
         for (int vehicleId = 0; vehicleId < numVehicles; vehicleId++) {
@@ -215,7 +190,6 @@ public class RoutingSolver {
                 distance += routing.getArcCostForVehicle(previousIndex, index, vehicleId);
             }
 
-            // Thêm node cuối (quay về Depot)
             route.add(manager.indexToNode(index));
 
             Map<String, Object> routeResult = new HashMap<>();

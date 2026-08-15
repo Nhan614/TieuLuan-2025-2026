@@ -119,7 +119,11 @@ def arc_crosses_restriction(
     Trả về:
         True nếu arc đi qua (cắt) đường bị cấm.
     """
-    road_coords = _parse_linestring_coords(restriction.geometry)
+    if not hasattr(restriction, "_parsed_coords"):
+        restriction._parsed_coords = _parse_linestring_coords(restriction.geometry)
+    
+    road_coords = restriction._parsed_coords
+    
     if road_coords is None:
         logger.debug(
             f"Restriction {getattr(restriction, 'code', '?')}: "

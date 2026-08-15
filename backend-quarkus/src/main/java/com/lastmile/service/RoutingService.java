@@ -185,13 +185,11 @@ public class RoutingService {
     // =========================================================
 
     private double getOrderVolume(Order o) {
-        // Trong Python: getattr(o, 'volume', 0) -> Java order entity không có cột
-        // volume nên tạm = 0
-        return 0.1;
+        return o.volume != null ? o.volume : 0.1;
     }
 
     private double getVehicleMaxVolume(Vehicle v) {
-        return 999999.0;
+        return v.maxVolume != null ? v.maxVolume : 999999.0;
     }
 
     private int getClusterWeight(List<Map<String, Object>> cluster) {
@@ -394,7 +392,11 @@ public class RoutingService {
             return result;
         }
 
-        int k = 1;
+        long totalDemand = orders.stream().mapToLong(o -> o.demand != null ? o.demand : 1).sum();
+        double avgCapacity = vehicles.stream().mapToLong(v -> v.capacity != null ? v.capacity : 999999L).average()
+                .orElse(999999.0);
+        int kEstimated = (int) Math.ceil(totalDemand / avgCapacity);
+        int k = Math.max(1, Math.min(Math.min(vehicles.size(), orders.size()), kEstimated));
         List<Map<String, Object>> pointsToCluster = new ArrayList<>();
         for (Order o : orders) {
             Map<String, Object> point = new HashMap<>();
@@ -405,6 +407,7 @@ public class RoutingService {
         }
 
         List<List<Map<String, Object>>> clusteredData = kMeansSpatiotemporalClustering(pointsToCluster, k);
+        balanceClustersMultiConstraints(clusteredData, vehicles);
 
         vehicles.sort((v1, v2) -> {
             long cap1 = v1.capacity != null ? v1.capacity : 999999L;
@@ -495,7 +498,7 @@ public class RoutingService {
             }
 
             List<Map<String, Object>> solverResults = RoutingSolver.solve(
-                    distanceMatrix, timeMatrix, vehiclesData, ordersData, forbiddenArcs, 0, 10);
+                    distanceMatrix, timeMatrix, vehiclesData, ordersData, forbiddenArcs, 0, 2);
 
             Set<Integer> assignedNodeIndices = new HashSet<>();
 
@@ -616,8 +619,7 @@ public class RoutingService {
         List<Order> heavyOrders = new ArrayList<>();
         List<Order> lightOrders = new ArrayList<>();
         for (Order o : orders) {
-            // volume check not available in Order, so only demand > 30
-            if (o.demand != null && o.demand > 30) {
+            if ((o.demand != null && o.demand > 20) || (o.volume != null && o.volume > 0.4)) {
                 heavyOrders.add(o);
             } else {
                 lightOrders.add(o);

@@ -65,7 +65,6 @@ class RoutingService:
 
         norm_features = [normalize(p) for p in points]
 
-        # Init Centroids bằng K-Means++
         random.seed(42)
         centroids_idx = random.sample(range(len(points)), k)
         centroids = [norm_features[idx] for idx in centroids_idx]
@@ -328,11 +327,13 @@ class RoutingService:
         routes = []
         unassigned_all = []
 
-        # 1. Tính toán k (số vùng)
-        # Bằng thực nghiệm, với 200 đơn hàng, chia vùng sẽ làm tăng tỉ lệ rớt đơn do
-        # xung đột Time Window cục bộ. Ta set k = 1 để chạy Global VRP (0 rớt đơn).
-        # Hàm K-Means vẫn chạy k=1 để giữ nguyên kiến trúc bài báo cáo.
-        k = 1
+        # 1. Tính toán k (số vùng) động theo tổng tải trọng
+        total_demand = sum(o.demand or 1 for o in orders)
+        avg_capacity = sum(v.capacity or 999999 for v in vehicles) / len(vehicles) if vehicles else 999999
+        k_estimated = math.ceil(total_demand / avg_capacity)
+        
+        # k không được vượt quá số xe, và ít nhất là 1
+        k = max(1, min(len(vehicles), len(orders), k_estimated))
 
         # 2. Gom cụm K-Means
         points_to_cluster = [
@@ -340,6 +341,9 @@ class RoutingService:
             for o in orders
         ]
         clustered_data = self._kmeans_spatiotemporal_clustering(points_to_cluster, k=k)
+
+        # Tùy chọn: Gọi cân bằng tải để tránh cụm quá nhiều đơn
+        clustered_data, sorted_vehicles = self._balance_clusters_multi_constraints(clustered_data, vehicles)
 
         # 3. Phân bổ đội xe (Round-Robin) vào các vùng
         sorted_vehicles = sorted(
@@ -418,7 +422,7 @@ class RoutingService:
                 depot_working_end=depot.working_end,
             )
 
-            # 10 giây cho mỗi Vùng là đủ nhanh và hiệu quả cho VRP với 3-4 xe
+            # 2 giây cho mỗi Vùng là đủ nhanh và hiệu quả cho VRP với 3-4 xe
             solver_results = RoutingSolver.solve(
                 distance_matrix=distance_matrix,
                 time_matrix=time_matrix,
@@ -426,7 +430,7 @@ class RoutingService:
                 orders_data=orders_data,
                 forbidden_arcs_per_type=forbidden_arcs,
                 depot=0,
-                time_limit=10, 
+                time_limit=2, 
             )
 
             assigned_node_indices = set()
@@ -523,7 +527,7 @@ class RoutingService:
         # Đơn nặng > 30kg hoặc Thể tích > 0.2m3 -> Gom sang luồng Xe Tải
         heavy_orders = [
             o for o in orders 
-            if (o.demand or 0) > 30 or (getattr(o, 'volume', 0) or 0) > 0.2
+            if (o.demand or 0) > 20 or (getattr(o, 'volume', 0) or 0) > 0.4
         ]
         light_orders = [
             o for o in orders 

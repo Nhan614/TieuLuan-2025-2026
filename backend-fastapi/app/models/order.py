@@ -27,6 +27,8 @@ class Order(Base):
 
     demand = Column(Integer, nullable=False)
 
+    volume = Column(Float, nullable=True)
+
     service_time = Column(Integer, default=5)
 
     time_window_start = Column(Integer, nullable=False)
@@ -40,8 +42,3 @@ class Order(Base):
     nullable=False
 )
     note = Column(String(255), nullable=True)
-
-    route_details = relationship(
-        "RouteDetail",
-        back_populates="order"
-    )

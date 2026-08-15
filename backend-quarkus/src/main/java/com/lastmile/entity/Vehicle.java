@@ -32,6 +32,9 @@ public class Vehicle extends PanacheEntityBase {
     @Column(name = "gross_weight", nullable = false)
     public Integer grossWeight;
 
+    @Column(name = "max_volume")
+    public Double maxVolume;
+
     @Column(name = "length")
     public Double length;
 

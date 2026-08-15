@@ -22,7 +22,7 @@ import { textSummary } from "https://jslib.k6.io/k6-summary/0.0.2/index.js";
 // ============================================================
 
 // ── Cấu hình từ biến môi trường ───────────────────────────
-const TARGET   = __ENV.TARGET   || "fastapi";
+const TARGET = __ENV.TARGET || "fastapi";
 const SCENARIO = __ENV.SCENARIO || "small";   // small | medium | large
 
 const BASE_URL =
@@ -32,36 +32,36 @@ const BASE_URL =
 
 // ── Custom Metrics (các chỉ số đặc thù cho luận văn) ──────
 // Đo thời gian thuật toán VRP bên trong server (trích từ response JSON)
-const solverTimeTrend  = new Trend("solver_time_ms",   true);
+const solverTimeTrend = new Trend("solver_time_ms", true);
 // Đo tổng thời gian HTTP (bao gồm network overhead)
-const httpTimeTrend    = new Trend("http_total_ms",    true);
+const httpTimeTrend = new Trend("http_total_ms", true);
 // Đếm số request thành công / thất bại
-const errorRate        = new Rate("error_rate");
-const successCounter   = new Counter("successful_optimizations");
+const errorRate = new Rate("error_rate");
+const successCounter = new Counter("successful_optimizations");
 
 // ── Cấu hình kịch bản tải theo dataset ───────────────────
 // Lý do số VUs thấp: /routing/optimize là CPU-bound nặng (giải VRP).
 // Mỗi request có thể mất 5–30 giây. Chạy nhiều VUs song song không phản
 // ánh thực tế mà chỉ làm OSRM/DB quá tải và cho kết quả lệch.
 const SCENARIO_CONFIG = {
-  small:  { vus: 1, iterations: 5,  description: "10 orders / 3 vehicles" },
-  medium: { vus: 3, iterations: 5,  description: "50 orders / 8 vehicles" },
-  large:  { vus: 5, iterations: 5,  description: "100 orders / 15 vehicles" },
+  small: { vus: 1, iterations: 5, description: "10 orders / 3 vehicles" },
+  medium: { vus: 3, iterations: 5, description: "50 orders / 8 vehicles" },
+  large: { vus: 5, iterations: 5, description: "100 orders / 15 vehicles" },
 };
 
 const cfg = SCENARIO_CONFIG[SCENARIO] || SCENARIO_CONFIG.small;
 
 export const options = {
-  vus:        cfg.vus,
+  vus: cfg.vus,
   iterations: cfg.vus * cfg.iterations,  // mỗi VU chạy iterations lần
-  timeout:    "300s",                    // timeout toàn bộ test
+  timeout: "300s",                    // timeout toàn bộ test
 
   thresholds: {
     // ── Ngưỡng thời gian HTTP tổng ─────────────────────────
     // VRP nặng, ngưỡng đặt 60s là phù hợp thực tế
     "http_req_duration{endpoint:optimize}": ["p(95)<60000"],
     // Health check phải rất nhanh
-    "http_req_duration{endpoint:health}":   ["p(95)<1000"],
+    "http_req_duration{endpoint:health}": ["p(95)<1000"],
 
     // ── Ngưỡng solver time (chỉ số chính trong luận văn) ──
     // Thời gian thuật toán VRP nên < 30s
@@ -86,7 +86,7 @@ export default function () {
 
     check(res, {
       "health: status 200": (r) => r.status === 200,
-      "health: osrm ok":    (r) => {
+      "health: osrm ok": (r) => {
         try {
           const b = JSON.parse(r.body);
           return b.data?.osrm === true || b.data?.success === true;
@@ -118,12 +118,12 @@ export default function () {
     // ── Kiểm tra kết quả ─────────────────────────────────
     // Lưu ý: API wrapper có dạng { status, message, data: { routes, benchmark, ... } }
     const success = check(res, {
-      "optimize: status 200":        (r) => r.status === 200,
-      "optimize: has data":          (_) => body !== null && body.data !== undefined,
-      "optimize: has routes":        (_) => Array.isArray(body?.data?.routes),
-      "optimize: routes not empty":  (_) => (body?.data?.routes?.length ?? 0) > 0,
-      "optimize: has benchmark":     (_) => body?.data?.benchmark !== undefined,
-      "optimize: has execution_ms":  (_) => typeof body?.data?.benchmark?.execution_time_ms === "number",
+      "optimize: status 200": (r) => r.status === 200,
+      "optimize: has data": (_) => body !== null && body.data !== undefined,
+      "optimize: has routes": (_) => Array.isArray(body?.data?.routes),
+      "optimize: routes not empty": (_) => (body?.data?.routes?.length ?? 0) > 0,
+      "optimize: has benchmark": (_) => body?.data?.benchmark !== undefined,
+      "optimize: has execution_ms": (_) => typeof body?.data?.benchmark?.execution_time_ms === "number",
     });
 
     errorRate.add(!success);
@@ -143,7 +143,7 @@ export function handleSummary(data) {
   const filename = `benchmark/results/${TARGET}_${SCENARIO}_${ts}.json`;
 
   return {
-    stdout:      textSummary(data, { indent: "  ", enableColors: true }),
-    [filename]:  JSON.stringify(data, null, 2),
+    stdout: textSummary(data, { indent: "  ", enableColors: true }),
+    [filename]: JSON.stringify(data, null, 2),
   };
 }

@@ -12,6 +12,7 @@ class VehicleBase(BaseModel):
 
     capacity: int
     gross_weight: int
+    max_volume: Optional[float] = None
 
     length: Optional[float] = None
     width: Optional[float] = None
@@ -37,6 +38,7 @@ class VehicleUpdate(BaseModel):
     vehicle_type: Optional[VehicleType] = None
     capacity: Optional[int] = None
     gross_weight: Optional[int] = None
+    max_volume: Optional[float] = None
     length: Optional[float] = None
     width: Optional[float] = None
     height: Optional[float] = None

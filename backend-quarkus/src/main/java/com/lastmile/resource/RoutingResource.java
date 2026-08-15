@@ -17,9 +17,11 @@ import java.util.Map;
 /**
  * REST Resource – mirror của routing_router.py.
  *
- * <p>Endpoint: {@code POST /api/v1/routing/optimize}
+ * <p>
+ * Endpoint: {@code POST /api/v1/routing/optimize}
  *
- * <p>Response cùng cấu trúc JSON với FastAPI để Frontend có thể
+ * <p>
+ * Response cùng cấu trúc JSON với FastAPI để Frontend có thể
  * gọi thay thế cho nhau khi benchmark.
  */
 @Path("/api/v1/routing")
@@ -42,18 +44,16 @@ public class RoutingResource {
 
         } catch (IllegalStateException e) {
             throw new WebApplicationException(
-                Response.status(Response.Status.BAD_REQUEST)
-                        .entity(ApiResponse.error(e.getMessage()))
-                        .build()
-            );
+                    Response.status(Response.Status.BAD_REQUEST)
+                            .entity(ApiResponse.error(e.getMessage()))
+                            .build());
 
         } catch (Exception e) {
             e.printStackTrace();
             throw new WebApplicationException(
-                Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                        .entity(ApiResponse.error(e.getMessage()))
-                        .build()
-            );
+                    Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                            .entity(ApiResponse.error(e.getMessage()))
+                            .build());
         }
     }
 }

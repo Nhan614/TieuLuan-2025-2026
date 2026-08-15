@@ -56,3 +56,5 @@ Thumbs.db
 # OSRM
 # ==========================
 osrm-data/
+
+benchmark/results/

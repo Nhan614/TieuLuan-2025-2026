@@ -15,18 +15,6 @@ class OrderStatus(str, Enum):
     CANCELLED = "CANCELLED"
 
 
-class RouteStatus(str, Enum):
-    PLANNED = "PLANNED"
-    OPTIMIZING = "OPTIMIZING"
-    IN_PROGRESS = "IN_PROGRESS"
-    COMPLETED = "COMPLETED"
-    CANCELLED = "CANCELLED"
-
-
-class SolverName(str, Enum):
-    ORTOOLS = "ORTOOLS"
-
-
 class RestrictionType(str, Enum):
     REGION = "REGION"
     ROAD = "ROAD"

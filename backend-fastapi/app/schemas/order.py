@@ -19,6 +19,7 @@ class OrderBase(BaseModel):
     osm_node_id: Optional[str] = None
 
     demand: int
+    volume: Optional[float] = None
 
     service_time: int = 5
 
@@ -44,6 +45,7 @@ class OrderUpdate(BaseModel):
     longitude: Optional[float] = None
     osm_node_id: Optional[str] = None
     demand: Optional[int] = None
+    volume: Optional[float] = None
     service_time: Optional[int] = None
     time_window_start: Optional[int] = None
     time_window_end: Optional[int] = None

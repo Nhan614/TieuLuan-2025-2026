@@ -41,6 +41,9 @@ public class Order extends PanacheEntityBase {
     @Column(name = "demand", nullable = false)
     public Integer demand;
 
+    @Column(name = "volume")
+    public Double volume;
+
     @Column(name = "service_time")
     public Integer serviceTime;
 

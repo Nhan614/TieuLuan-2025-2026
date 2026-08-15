@@ -50,7 +50,13 @@ public class RestrictionUtils {
     // 2. Kiểm tra Arc cắt Restriction LineString
     // =========================================================
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, List<double[]>> geometryCache = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static List<double[]> parseLinestringCoords(String geometryStr) {
+        if (geometryCache.containsKey(geometryStr)) {
+            return geometryCache.get(geometryStr);
+        }
+
         try {
             JsonNode geo = mapper.readTree(geometryStr);
 
@@ -72,6 +78,8 @@ public class RestrictionUtils {
                 // GeoJSON lưu [lon, lat] -> đổi thành [lat, lon]
                 coords.add(new double[]{c.get(1).asDouble(), c.get(0).asDouble()});
             }
+            
+            geometryCache.put(geometryStr, coords);
             return coords;
 
         } catch (Exception e) {

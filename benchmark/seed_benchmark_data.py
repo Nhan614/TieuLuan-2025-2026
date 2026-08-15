@@ -67,9 +67,9 @@ SAMPLE_ADDRESSES = [
 ]
 
 VEHICLE_CONFIGS = {
-    "MOTORBIKE": {"capacity": 60,   "gross_weight": 200,  "speed": 35},
-    "VAN":       {"capacity": 400,  "gross_weight": 3500, "speed": 45},
-    "TRUCK":     {"capacity": 1500, "gross_weight": 10000,"speed": 35},
+    "MOTORBIKE": {"capacity": 60,   "gross_weight": 200,  "speed": 35, "max_volume": 0.5},
+    "VAN":       {"capacity": 400,  "gross_weight": 3500, "speed": 45, "max_volume": 3.0},
+    "TRUCK":     {"capacity": 1500, "gross_weight": 10000,"speed": 35, "max_volume": 10.0},
 }
 
 # Phân bổ loại xe thực tế: 70% Xe máy, 20% Van, 10% Xe tải
@@ -80,7 +80,7 @@ VEHICLE_TYPE_DISTRIBUTION = (
 SCENARIOS = {
     "small":  {"orders": 10,  "vehicles": 3},
     "medium": {"orders": 50,  "vehicles": 8},
-    "large":  {"orders": 100, "vehicles": 15},
+    "large":  {"orders": 200, "vehicles": 30},
 }
 
 # ── Helpers ──────────────────────────────────────────────────
@@ -140,15 +140,17 @@ def seed_data(conn, scenario_name: str, num_orders: int, num_vehicles: int):
         cur.execute("""
             INSERT INTO vehicles (
                 code, name, vehicle_type, capacity, gross_weight,
+                max_volume,
                 average_speed, working_start, working_end, is_active, depot_id
             )
-            VALUES (%s, %s, %s, %s, %s, %s, 420, 1260, 1, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, 420, 1260, 1, %s)
         """, (
             code,
             f"Xe {vtype.capitalize()} #{i+1:03d}",
             vtype,
             cfg["capacity"],
             cfg["gross_weight"],
+            cfg["max_volume"],
             cfg["speed"],
             depot_id,
         ))
@@ -163,6 +165,7 @@ def seed_data(conn, scenario_name: str, num_orders: int, num_vehicles: int):
         code     = f"ORD-{scenario_name.upper()}-{i+1:04d}"
         lat, lon = random_location()
         demand   = random.choices([1, 2, 3, 5, 8, 15, 30], weights=[30, 25, 20, 10, 8, 5, 2])[0]
+        volume   = round(random.uniform(0.01, 0.5), 2)
         svc_time = random.choices([5, 10, 15], weights=[60, 30, 10])[0]
         tw_start, tw_end = random_time_window()
         address  = random.choice(SAMPLE_ADDRESSES)
@@ -170,17 +173,17 @@ def seed_data(conn, scenario_name: str, num_orders: int, num_vehicles: int):
         cur.execute("""
             INSERT INTO orders (
                 code, customer_name, customer_phone, address,
-                latitude, longitude, demand, service_time,
+                latitude, longitude, demand, volume, service_time,
                 time_window_start, time_window_end, status, priority
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'PENDING', 1)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'PENDING', 1)
         """, (
             code,
             f"Khách hàng {i+1:04d}",
             f"09{random.randint(10000000, 99999999)}",
             address,
             lat, lon,
-            demand, svc_time,
+            demand, volume, svc_time,
             tw_start, tw_end,
         ))
 

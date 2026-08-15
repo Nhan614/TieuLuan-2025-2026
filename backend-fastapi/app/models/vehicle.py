@@ -25,6 +25,8 @@ class Vehicle(Base):
 
     gross_weight = Column(Integer, nullable=False)
 
+    max_volume = Column(Float, nullable=True)
+
     length = Column(Float, nullable=True)
     width = Column(Float, nullable=True)
     height = Column(Float, nullable=True)
@@ -41,9 +43,3 @@ class Vehicle(Base):
     is_active = Column(Integer, default=1)
 
     depot = relationship("Depot", back_populates="vehicles")
-
-    routes = relationship(
-        "Route",
-        back_populates="vehicle",
-        cascade="all, delete-orphan"
-    )

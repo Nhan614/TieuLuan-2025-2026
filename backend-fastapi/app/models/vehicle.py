@@ -33,8 +33,6 @@ class Vehicle(Base):
 
     average_speed = Column(Integer, default=40)
 
-    max_distance = Column(Integer, default=200)
-
     working_start = Column(Integer, default=480)   # 08:00
     working_end = Column(Integer, default=1080)    # 18:00
 

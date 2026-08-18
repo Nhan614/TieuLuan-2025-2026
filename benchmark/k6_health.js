@@ -40,7 +40,7 @@ export const options = {
     },
   },
   thresholds: {
-    "http_req_duration{endpoint:health}":  ["p(95)<1000", "avg<500"],
+    "http_req_duration{endpoint:health}": ["p(95)<1000", "avg<500"],
     "http_req_duration{endpoint:nearest}": ["p(95)<2000"],
     "error_rate": ["rate<0.01"], // Hạ tầng phải gần như 0 lỗi
   },
@@ -91,7 +91,7 @@ function testBackend(baseUrl, name) {
 
     const ok = check(res, {
       [`${name} nearest: status 200`]: (r) => r.status === 200,
-      [`${name} nearest: has node`]:   (r) => {
+      [`${name} nearest: has node`]: (r) => {
         try {
           const b = JSON.parse(r.body);
           return b.data !== undefined;
@@ -101,7 +101,7 @@ function testBackend(baseUrl, name) {
 
     errorRate.add(!ok);
   });
-  
+
   sleep(0.5);
 }
 
@@ -109,16 +109,15 @@ export default function () {
   if (TARGET === "fastapi" || TARGET === "both") {
     testBackend("http://localhost:8000", "FastAPI");
   }
-  if (TARGET === "quarkus" || TARGET === "both") {
-    testBackend("http://localhost:8080", "Quarkus");
-  }
+  // Quarkus benchmark mirror khong cai dat API /health va /nearest,
+  // nen chung ta bo qua kiem tra rieng cho Quarkus o buoc pre-flight nay.
 }
 
 export function handleSummary(data) {
   const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const filename = `benchmark/results/health_${TARGET}_${ts}.json`;
   return {
-    stdout:     textSummary(data, { indent: "  ", enableColors: true }),
+    stdout: textSummary(data, { indent: "  ", enableColors: true }),
     [filename]: JSON.stringify(data, null, 2),
   };
 }

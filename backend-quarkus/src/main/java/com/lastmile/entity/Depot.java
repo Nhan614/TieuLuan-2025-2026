@@ -2,6 +2,7 @@ package com.lastmile.entity;
 
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.util.List;
 
@@ -41,6 +42,7 @@ public class Depot extends PanacheEntityBase {
     @Column(name = "is_active")
     public Integer isActive;
 
-    @OneToMany(mappedBy = "depot")
+    @JsonIgnore
+    @OneToMany(mappedBy = "depot", fetch = FetchType.LAZY)
     public List<Vehicle> vehicles;
 }

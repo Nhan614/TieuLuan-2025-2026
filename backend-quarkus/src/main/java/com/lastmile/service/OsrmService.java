@@ -16,12 +16,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Service giao tiếp với OSRM – mirror của osrm_service.py.
+ * Service giao tiÃ¡ÂºÂ¿p vÃ¡Â»â€ºi OSRM Ã¢â‚¬â€œ mirror cÃ¡Â»Â§a osrm_service.py.
  *
- * <p>Cung cấp 2 phương thức chính:
+ * <p>Cung cÃ¡ÂºÂ¥p 2 phÃ†Â°Ã†Â¡ng thÃ¡Â»Â©c chÃƒÂ­nh:
  * <ul>
- *   <li>{@link #getDistanceMatrix} – gọi Table API để tạo ma trận khoảng cách cho OR-Tools.</li>
- *   <li>{@link #getRouteGeometry} – gọi Route API để lấy LineString vẽ bản đồ.</li>
+ *   <li>{@link #getDistanceMatrix} Ã¢â‚¬â€œ gÃ¡Â»Âi Table API Ã„â€˜Ã¡Â»Æ’ tÃ¡ÂºÂ¡o ma trÃ¡ÂºÂ­n khoÃ¡ÂºÂ£ng cÃƒÂ¡ch cho OR-Tools.</li>
+ *   <li>{@link #getRouteGeometry} Ã¢â‚¬â€œ gÃ¡Â»Âi Route API Ã„â€˜Ã¡Â»Æ’ lÃ¡ÂºÂ¥y LineString vÃ¡ÂºÂ½ bÃ¡ÂºÂ£n Ã„â€˜Ã¡Â»â€œ.</li>
  * </ul>
  */
 @ApplicationScoped
@@ -37,14 +37,14 @@ public class OsrmService {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // =========================================================
-    // Table API – Distance Matrix
+    // Table API Ã¢â‚¬â€œ Distance Matrix
     // =========================================================
 
     /**
-     * Gọi OSRM Table API và trả về ma trận khoảng cách và thời gian.
+     * GÃ¡Â»Âi OSRM Table API vÃƒÂ  trÃ¡ÂºÂ£ vÃ¡Â»Â ma trÃ¡ÂºÂ­n khoÃ¡ÂºÂ£ng cÃƒÂ¡ch vÃƒÂ  thÃ¡Â»Âi gian.
      *
-     * @param coordinates danh sách [lat, lon] – Depot ở index 0
-     * @return Map chứa ma trận distances và durations tính bằng mét và giây
+     * @param coordinates danh sÃƒÂ¡ch [lat, lon] Ã¢â‚¬â€œ Depot Ã¡Â»Å¸ index 0
+     * @return Map chÃ¡Â»Â©a ma trÃ¡ÂºÂ­n distances vÃƒÂ  durations tÃƒÂ­nh bÃ¡ÂºÂ±ng mÃƒÂ©t vÃƒÂ  giÃƒÂ¢y
      */
     public Map<String, double[][]> getDistanceMatrix(List<double[]> coordinates) {
         String locationStr = buildLocationString(coordinates);
@@ -94,14 +94,14 @@ public class OsrmService {
     }
 
     // =========================================================
-    // Route API – Geometry (LineString)
+    // Route API Ã¢â‚¬â€œ Geometry (LineString)
     // =========================================================
 
     /**
-     * Gọi OSRM Route API để lấy geometry đường đi thực tế.
+     * GÃ¡Â»Âi OSRM Route API Ã„â€˜Ã¡Â»Æ’ lÃ¡ÂºÂ¥y geometry Ã„â€˜Ã†Â°Ã¡Â»Âng Ã„â€˜i thÃ¡Â»Â±c tÃ¡ÂºÂ¿.
      *
-     * @param coordinates danh sách [lat, lon] theo thứ tự tuyến đường
-     * @return Map chứa: distance, duration, geometry (GeoJSON LineString)
+     * @param coordinates danh sÃƒÂ¡ch [lat, lon] theo thÃ¡Â»Â© tÃ¡Â»Â± tuyÃ¡ÂºÂ¿n Ã„â€˜Ã†Â°Ã¡Â»Âng
+     * @return Map chÃ¡Â»Â©a: distance, duration, geometry (GeoJSON LineString)
      */
     public Map<String, Object> getRouteGeometry(List<double[]> coordinates) {
         if (coordinates.size() < 2) {
@@ -155,8 +155,8 @@ public class OsrmService {
     // =========================================================
 
     /**
-     * Chuyển list [lat, lon] thành chuỗi "lon,lat;lon,lat;..."
-     * như OSRM yêu cầu (lon trước, lat sau).
+     * ChuyÃ¡Â»Æ’n list [lat, lon] thÃƒÂ nh chuÃ¡Â»â€”i "lon,lat;lon,lat;..."
+     * nhÃ†Â° OSRM yÃƒÂªu cÃ¡ÂºÂ§u (lon trÃ†Â°Ã¡Â»â€ºc, lat sau).
      */
     private String buildLocationString(List<double[]> coordinates) {
         StringBuilder sb = new StringBuilder();

@@ -311,7 +311,7 @@ class RoutingService:
 
         return forbidden_arcs
 
-    def _solve_for_subgroup(self, depot, vehicles: list, orders: list, db_restrictions: list) -> Tuple[list, list]:
+    def _solve_for_subgroup(self, depot, vehicles: list, orders: list, db_restrictions: list, include_geometry: bool = True) -> Tuple[list, list]:
         """
         Hàm hỗ trợ tối ưu lộ trình cho một sub-group.
         Áp dụng K-Means Đa Xe (Multi-Vehicle Clustering) để cân bằng khả năng mở rộng và Time Window.
@@ -466,6 +466,9 @@ class RoutingService:
 
                     route_coords = [coordinates[node] for node in actual_route]
                     route_geo_data = OSRMService.get_route_geometry(route_coords) if len(route_coords) > 2 else {}
+                    
+                    if not include_geometry and "geometry" in route_geo_data:
+                        del route_geo_data["geometry"]
 
                     routes.append({
                         "vehicle_id": vehicle.id,
@@ -503,7 +506,7 @@ class RoutingService:
 
         return routes, unassigned_all
 
-    def optimize(self, db: Session) -> Dict[str, Any]:
+    def optimize(self, db: Session, include_geometry: bool = True) -> Dict[str, Any]:
         start_time = time.perf_counter()
 
         # -------------------------------------------------
@@ -561,12 +564,12 @@ class RoutingService:
         unassigned_orders_all = []
 
         # 3a. Luồng Xe Tải
-        truck_routes, truck_unassigned = self._solve_for_subgroup(depot, truck_vehicles, heavy_orders, db_restrictions)
+        truck_routes, truck_unassigned = self._solve_for_subgroup(depot, truck_vehicles, heavy_orders, db_restrictions, include_geometry)
         optimized_routes.extend(truck_routes)
         unassigned_orders_all.extend(truck_unassigned)
 
         # 3b. Luồng Xe Máy / Xe Van
-        light_routes, light_unassigned = self._solve_for_subgroup(depot, light_vehicles, light_orders, db_restrictions)
+        light_routes, light_unassigned = self._solve_for_subgroup(depot, light_vehicles, light_orders, db_restrictions, include_geometry)
         optimized_routes.extend(light_routes)
         unassigned_orders_all.extend(light_unassigned)
 

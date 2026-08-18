@@ -47,9 +47,6 @@ public class Vehicle extends PanacheEntityBase {
     @Column(name = "average_speed")
     public Integer averageSpeed;
 
-    @Column(name = "max_distance")
-    public Integer maxDistance;
-
     @Column(name = "working_start")
     public Integer workingStart;
 

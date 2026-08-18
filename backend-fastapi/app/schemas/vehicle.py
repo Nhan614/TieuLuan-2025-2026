@@ -18,15 +18,14 @@ class VehicleBase(BaseModel):
     width: Optional[float] = None
     height: Optional[float] = None
 
-    average_speed: int = 40
-    max_distance: int = 200
+    average_speed: Optional[int] = 40
 
-    working_start: int = 480
-    working_end: int = 1080
+    working_start: Optional[int] = 480
+    working_end: Optional[int] = 1080
 
     depot_id: int
 
-    is_active: int = 1
+    is_active: Optional[int] = 1
 
 
 class VehicleCreate(VehicleBase):
@@ -43,7 +42,6 @@ class VehicleUpdate(BaseModel):
     width: Optional[float] = None
     height: Optional[float] = None
     average_speed: Optional[int] = None
-    max_distance: Optional[int] = None
     working_start: Optional[int] = None
     working_end: Optional[int] = None
     depot_id: Optional[int] = None

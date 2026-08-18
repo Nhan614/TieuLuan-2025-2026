@@ -1,13 +1,13 @@
 package com.lastmile.repository;
 
 import com.lastmile.entity.Depot;
-import io.quarkus.hibernate.orm.panache.PanacheRepository;
+import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.Optional;
 
 @ApplicationScoped
-public class DepotRepository implements PanacheRepository<Depot> {
+public class DepotRepository implements PanacheRepositoryBase<Depot, Integer> {
 
     /**
      * Lấy depot đầu tiên đang hoạt động (is_active = 1).

@@ -17,7 +17,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Dịch vụ tối ưu hóa tuyến giao hàng – mirror của routing_service.py.
+ * DÃ¡Â»â€¹ch vÃ¡Â»Â¥ tÃ¡Â»â€˜i Ã†Â°u hÃƒÂ³a tuyÃ¡ÂºÂ¿n giao hÃƒÂ ng Ã¢â‚¬â€œ mirror cÃ¡Â»Â§a routing_service.py.
  */
 @ApplicationScoped
 public class RoutingService {
@@ -59,7 +59,7 @@ public class RoutingService {
             return result;
         }
 
-        // 1. Trích xuất features thô
+        // 1. TrÃƒÂ­ch xuÃ¡ÂºÂ¥t features thÃƒÂ´
         double minLat = Double.MAX_VALUE, maxLat = -Double.MAX_VALUE;
         double minLon = Double.MAX_VALUE, maxLon = -Double.MAX_VALUE;
         double minTw = Double.MAX_VALUE, maxTw = -Double.MAX_VALUE;
@@ -105,7 +105,7 @@ public class RoutingService {
             normFeatures.add(new double[] { nLat, nLon, nTw });
         }
 
-        // Init Centroids bằng Random.sample kiểu python (lấy ngẫu nhiên k phần tử)
+        // Init Centroids bÃ¡ÂºÂ±ng Random.sample kiÃ¡Â»Æ’u python (lÃ¡ÂºÂ¥y ngÃ¡ÂºÂ«u nhiÃƒÂªn k phÃ¡ÂºÂ§n tÃ¡Â»Â­)
         List<Integer> indices = new ArrayList<>();
         for (int i = 0; i < points.size(); i++)
             indices.add(i);
@@ -379,15 +379,15 @@ public class RoutingService {
     }
 
     private SubgroupResult solveForSubgroup(Depot depot, List<Vehicle> vehicles, List<Order> orders,
-            List<RegionRestriction> dbRestrictions) {
+            List<RegionRestriction> dbRestrictions, boolean includeGeometry) {
         SubgroupResult result = new SubgroupResult();
         if (vehicles.isEmpty() || orders.isEmpty()) {
             for (Order o : orders) {
                 result.unassigned.add(Map.of(
                         "order_code", o.code,
-                        "address", o.address != null ? o.address : "Hồ Chí Minh",
+                        "address", o.address != null ? o.address : "HÃ¡Â»â€œ ChÃƒÂ­ Minh",
                         "demand", o.demand != null ? o.demand : 0,
-                        "reason", "Không có xe phù hợp trong nhóm"));
+                        "reason", "KhÃƒÂ´ng cÃƒÂ³ xe phÃƒÂ¹ hÃ¡Â»Â£p trong nhÃƒÂ³m"));
             }
             return result;
         }
@@ -551,6 +551,11 @@ public class RoutingService {
                     Map<String, Object> routeGeoData = actualRoute.size() > 2
                             ? osrmService.getRouteGeometry(routeCoords)
                             : new HashMap<>();
+                    
+                    if (!includeGeometry) {
+                        routeGeoData.remove("geometry");
+                    }
+                            
                     if (actualRoute.size() > 2)
                         result.osrmRequests++;
 
@@ -575,9 +580,9 @@ public class RoutingService {
                         Order o = clusterOrders.get(oIdx);
                         Map<String, Object> unassigned = new HashMap<>();
                         unassigned.put("order_code", o.code);
-                        unassigned.put("address", o.address != null ? o.address : "Hồ Chí Minh");
+                        unassigned.put("address", o.address != null ? o.address : "HÃ¡Â»â€œ ChÃƒÂ­ Minh");
                         unassigned.put("demand", o.demand != null ? o.demand : 0);
-                        unassigned.put("reason", "Vi phạm ràng buộc thời gian (Time Window)");
+                        unassigned.put("reason", "Vi phÃ¡ÂºÂ¡m rÃƒÂ ng buÃ¡Â»â„¢c thÃ¡Â»Âi gian (Time Window)");
                         result.unassigned.add(unassigned);
                     }
                 }
@@ -585,9 +590,9 @@ public class RoutingService {
                 for (Order o : clusterOrders) {
                     Map<String, Object> unassigned = new HashMap<>();
                     unassigned.put("order_code", o.code);
-                    unassigned.put("address", o.address != null ? o.address : "Hồ Chí Minh");
+                    unassigned.put("address", o.address != null ? o.address : "HÃ¡Â»â€œ ChÃƒÂ­ Minh");
                     unassigned.put("demand", o.demand != null ? o.demand : 0);
-                    unassigned.put("reason", "Solver không tìm được lộ trình khả thi (Vượt tải / Time Window)");
+                    unassigned.put("reason", "Solver khÃƒÂ´ng tÃƒÂ¬m Ã„â€˜Ã†Â°Ã¡Â»Â£c lÃ¡Â»â„¢ trÃƒÂ¬nh khÃ¡ÂºÂ£ thi (VÃ†Â°Ã¡Â»Â£t tÃ¡ÂºÂ£i / Time Window)");
                     result.unassigned.add(unassigned);
                 }
             }
@@ -596,10 +601,10 @@ public class RoutingService {
     }
 
     // =========================================================
-    // Optimize – Luồng chính
+    // Optimize Ã¢â‚¬â€œ LuÃ¡Â»â€œng chÃƒÂ­nh
     // =========================================================
     @Transactional
-    public Map<String, Object> optimize() {
+    public Map<String, Object> optimize(boolean includeGeometry) {
         long startNano = System.nanoTime();
 
         Depot depot = depotRepository.findDefault()
@@ -615,7 +620,7 @@ public class RoutingService {
 
         List<RegionRestriction> dbRestrictions = restrictionRepository.findAllRestrictions();
 
-        // Tách luồng
+        // TÃƒÂ¡ch luÃ¡Â»â€œng
         List<Order> heavyOrders = new ArrayList<>();
         List<Order> lightOrders = new ArrayList<>();
         for (Order o : orders) {
@@ -650,13 +655,13 @@ public class RoutingService {
         int osrmRequests = 0;
         int totalRestrictionsApplied = 0;
 
-        SubgroupResult truckResult = solveForSubgroup(depot, truckVehicles, heavyOrders, dbRestrictions);
+        SubgroupResult truckResult = solveForSubgroup(depot, truckVehicles, heavyOrders, dbRestrictions, includeGeometry);
         optimizedRoutes.addAll(truckResult.routes);
         unassignedOrders.addAll(truckResult.unassigned);
         osrmRequests += truckResult.osrmRequests;
         totalRestrictionsApplied += truckResult.restrictionsApplied;
 
-        SubgroupResult lightResult = solveForSubgroup(depot, lightVehicles, lightOrders, dbRestrictions);
+        SubgroupResult lightResult = solveForSubgroup(depot, lightVehicles, lightOrders, dbRestrictions, includeGeometry);
         optimizedRoutes.addAll(lightResult.routes);
         unassignedOrders.addAll(lightResult.unassigned);
         osrmRequests += lightResult.osrmRequests;

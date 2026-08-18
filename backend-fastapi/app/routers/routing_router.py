@@ -13,6 +13,7 @@ router = APIRouter(
 
 @router.post("/optimize", response_model=ApiResponse[dict])
 def optimize(
+    include_geometry: bool = True,
     db: Session = Depends(get_db),
 ):
     """
@@ -21,7 +22,7 @@ def optimize(
 
     try:
         service = RoutingService()
-        result = service.optimize(db)
+        result = service.optimize(db, include_geometry=include_geometry)
 
         return ApiResponse(
             status="success",

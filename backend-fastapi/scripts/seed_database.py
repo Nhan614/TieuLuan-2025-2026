@@ -309,7 +309,6 @@ def seed_vehicles(db: Session, depot_id: int) -> list[Vehicle]:
             capacity = 60              # kg
             gross_weight = 200         # kg
             speed = 35                 # km/h
-            max_dist = 120             # km
             length = 2.0
             width = 0.8
             height = 1.2
@@ -318,7 +317,6 @@ def seed_vehicles(db: Session, depot_id: int) -> list[Vehicle]:
             capacity = 400             # kg
             gross_weight = 3500        # kg
             speed = 45                 # km/h
-            max_dist = 250             # km
             length = 5.5
             width = 2.0
             height = 2.1
@@ -327,7 +325,6 @@ def seed_vehicles(db: Session, depot_id: int) -> list[Vehicle]:
             capacity = 1500            # kg
             gross_weight = 10000       # kg
             speed = 35                 # km/h
-            max_dist = 300             # km
             length = 8.0
             width = 2.5
             height = 3.0
@@ -342,7 +339,6 @@ def seed_vehicles(db: Session, depot_id: int) -> list[Vehicle]:
             width=width,
             height=height,
             average_speed=speed,
-            max_distance=max_dist,
             working_start=WORKING_START,
             working_end=WORKING_END,
             depot_id=depot_id,

@@ -12,17 +12,19 @@ import jakarta.ws.rs.WebApplicationException;
 
 import com.lastmile.dto.ApiResponse;
 
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.DefaultValue;
 import java.util.Map;
 
 /**
- * REST Resource – mirror của routing_router.py.
+ * REST Resource Ã¢â‚¬â€œ mirror cÃ¡Â»Â§a routing_router.py.
  *
  * <p>
  * Endpoint: {@code POST /api/v1/routing/optimize}
  *
  * <p>
- * Response cùng cấu trúc JSON với FastAPI để Frontend có thể
- * gọi thay thế cho nhau khi benchmark.
+ * Response cÃƒÂ¹ng cÃ¡ÂºÂ¥u trÃƒÂºc JSON vÃ¡Â»â€ºi FastAPI Ã„â€˜Ã¡Â»Æ’ Frontend cÃƒÂ³ thÃ¡Â»Æ’
+ * gÃ¡Â»Âi thay thÃ¡ÂºÂ¿ cho nhau khi benchmark.
  */
 @Path("/api/v1/routing")
 @Produces(MediaType.APPLICATION_JSON)
@@ -33,14 +35,14 @@ public class RoutingResource {
     RoutingService routingService;
 
     /**
-     * Tối ưu tuyến giao hàng bằng Google OR-Tools.
+     * TÃ¡Â»â€˜i Ã†Â°u tuyÃ¡ÂºÂ¿n giao hÃƒÂ ng bÃ¡ÂºÂ±ng Google OR-Tools.
      */
     @POST
     @Path("/optimize")
-    public ApiResponse<Object> optimize() {
+    public ApiResponse<Object> optimize(@QueryParam("include_geometry") @DefaultValue("true") boolean includeGeometry) {
         try {
-            Map<String, Object> result = routingService.optimize();
-            return ApiResponse.success(result, "Tối ưu tuyến giao hàng thành công");
+            Map<String, Object> result = routingService.optimize(includeGeometry);
+            return ApiResponse.success(result, "TÃ¡Â»â€˜i Ã†Â°u tuyÃ¡ÂºÂ¿n giao hÃƒÂ ng thÃƒÂ nh cÃƒÂ´ng");
 
         } catch (IllegalStateException e) {
             throw new WebApplicationException(

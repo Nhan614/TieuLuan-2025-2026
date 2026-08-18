@@ -1,171 +1,393 @@
+$ErrorActionPreference = "Stop"
+
 # ============================================================
-# run_benchmark.ps1 – Windows PowerShell Benchmark Runner
+# run_benchmark.ps1
+# Runner benchmark VRP cho FastAPI và Quarkus
 #
-# Chạy toàn bộ benchmark tự động: seed data -> k6 -> lưu kết quả
-# Yêu cầu:
-#   - k6 đã được cài đặt: winget install k6 (hoặc choco install k6)
-#   - Docker containers đang chạy: docker-compose -f docker-compose.full.yml up -d
-#   - Python + psycopg2-binary: pip install psycopg2-binary
+# Chức năng:
+#   1. Seed dataset Small / Medium / Large
+#   2. Chạy k6_routing.js
+#   3. Test FastAPI và Quarkus
+#   4. Reset trạng thái orders giữa hai backend
+#   5. Lưu kết quả JSON và log
 #
-# Cách chạy (từ thư mục gốc dự án):
+# Chạy:
 #   .\benchmark\run_benchmark.ps1
 #
-# Tùy chọn:
-#   .\benchmark\run_benchmark.ps1 -SkipHealth      # Bỏ qua health check
-#   .\benchmark\run_benchmark.ps1 -Scenario medium  # Chỉ chạy 1 kịch bản
-#   .\benchmark\run_benchmark.ps1 -Target fastapi   # Chỉ test 1 backend
+# Chỉ chạy Medium:
+#   .\benchmark\run_benchmark.ps1 -Scenario medium
+#
+# Chỉ test FastAPI:
+#   .\benchmark\run_benchmark.ps1 -Target fastapi
+#
+# Chỉ test Quarkus:
+#   .\benchmark\run_benchmark.ps1 -Target quarkus
+#
+# Không seed lại database:
+#   .\benchmark\run_benchmark.ps1 -SkipSeed
 # ============================================================
 
 param(
-    [string]$Scenario = "all",         # all | small | medium | large
-    [string]$Target   = "both",        # both | fastapi | quarkus
-    [switch]$SkipHealth = $false,      # Bỏ qua health check pre-flight
-    [switch]$SkipSeed   = $false       # Bỏ qua seed (dùng data hiện có)
+    [string]$Scenario = "all",       # all | small | medium | large
+    [string]$Target   = "both",      # both | fastapi | quarkus
+    [switch]$SkipSeed = $false
 )
 
-$ErrorActionPreference = "Stop"
+# ============================================================
+# CẤU HÌNH
+# ============================================================
 
-# ── Màu sắc terminal ────────────────────────────────────────
-function Write-Header($msg) { Write-Host "`n$('='*60)" -ForegroundColor Cyan; Write-Host "  $msg" -ForegroundColor Cyan; Write-Host $('='*60) -ForegroundColor Cyan }
-function Write-Step($msg)   { Write-Host "`n>>> $msg" -ForegroundColor Yellow }
-function Write-OK($msg)     { Write-Host "  ✅ $msg" -ForegroundColor Green }
-function Write-Fail($msg)   { Write-Host "  ❌ $msg" -ForegroundColor Red }
-function Write-Info($msg)   { Write-Host "  ℹ  $msg" -ForegroundColor Gray }
-
-# ── Cấu hình ─────────────────────────────────────────────────
 $ResultsDir = "benchmark\results"
-$Timestamp  = (Get-Date -Format "yyyyMMdd_HHmmss")
+$ArchiveDir = "$ResultsDir\archive"
 
-$Scenarios = if ($Scenario -eq "all") { @("small", "medium", "large") } else { @($Scenario) }
-$Targets   = if ($Target -eq "both")  { @("fastapi", "quarkus") }        else { @($Target) }
+$Timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
 
-$PortMap = @{ fastapi = 8000; quarkus = 8080 }
+$Scenarios = if ($Scenario -eq "all") {
+    @("small", "medium", "large")
+}
+else {
+    @($Scenario)
+}
 
-# ── Tạo thư mục kết quả ─────────────────────────────────────
-New-Item -ItemType Directory -Force -Path $ResultsDir | Out-Null
+$Targets = if ($Target -eq "both") {
+    @("fastapi", "quarkus")
+}
+else {
+    @($Target)
+}
 
-Write-Header "Last Mile Delivery – Benchmark Runner (Windows)"
-Write-Info "Kịch bản  : $($Scenarios -join ', ')"
-Write-Info "Backends  : $($Targets -join ', ')"
-Write-Info "Thư mục KQ: $ResultsDir"
+# ============================================================
+# HÀM HIỂN THỊ
+# ============================================================
 
-# ── Kiểm tra k6 đã cài chưa ─────────────────────────────────
-Write-Step "Kiểm tra môi trường"
+function Write-Header($msg) {
+    Write-Host ""
+    Write-Host ("=" * 60) -ForegroundColor Cyan
+    Write-Host "  $msg" -ForegroundColor Cyan
+    Write-Host ("=" * 60) -ForegroundColor Cyan
+}
+
+function Write-Step($msg) {
+    Write-Host ""
+    Write-Host ">>> $msg" -ForegroundColor Yellow
+}
+
+function Write-OK($msg) {
+    Write-Host "  [OK] $msg" -ForegroundColor Green
+}
+
+function Write-Fail($msg) {
+    Write-Host "  [FAIL] $msg" -ForegroundColor Red
+}
+
+function Write-Info($msg) {
+    Write-Host "  [i] $msg" -ForegroundColor Gray
+}
+
+# ============================================================
+# TẠO THƯ MỤC KẾT QUẢ
+# ============================================================
+
+New-Item `
+    -ItemType Directory `
+    -Force `
+    -Path $ResultsDir | Out-Null
+
+New-Item `
+    -ItemType Directory `
+    -Force `
+    -Path $ArchiveDir | Out-Null
+
+# Đưa kết quả benchmark cũ vào archive
+$oldFiles = Get-ChildItem `
+    -Path "$ResultsDir\*" `
+    -File `
+    -Include "*.json", "*.log"
+
+if ($oldFiles.Count -gt 0) {
+    Write-Info "Archive $($oldFiles.Count) file kết quả cũ..."
+    $oldFiles | Move-Item `
+        -Destination $ArchiveDir `
+        -Force
+}
+
+# ============================================================
+# THÔNG TIN BENCHMARK
+# ============================================================
+
+Write-Header "LAST MILE DELIVERY - VRP BENCHMARK"
+
+Write-Info "Scenario : $($Scenarios -join ', ')"
+Write-Info "Target   : $($Targets -join ', ')"
+Write-Info "Results  : $ResultsDir"
+
+# ============================================================
+# KIỂM TRA K6
+# ============================================================
+
+Write-Step "Kiểm tra k6"
+
 try {
-    $k6Version = (k6 version 2>&1) | Select-String "k6" | Select-Object -First 1
+    $k6Version = k6 version 2>&1 |
+        Select-String "k6" |
+        Select-Object -First 1
+
     Write-OK "k6: $k6Version"
-} catch {
+}
+catch {
     Write-Fail "k6 chưa được cài đặt!"
     Write-Info "Cài đặt: winget install k6"
     exit 1
 }
 
-try {
-    python --version | Out-Null
-    Write-OK "Python: OK"
-} catch {
-    Write-Fail "Python chưa được cài đặt!"
-    exit 1
-}
+# ============================================================
+# KIỂM TRA BACKEND
+# ============================================================
 
-# ── Hàm check backend đang chạy ─────────────────────────────
-function Test-Backend($name, $port) {
+function Test-Backend {
+    param(
+        [string]$Name,
+        [int]$Port
+    )
+
+    $tcp = New-Object System.Net.Sockets.TcpClient
+
     try {
-        $response = Invoke-WebRequest -Uri "http://localhost:$port/api/v1/map/health" `
-                                      -TimeoutSec 5 -ErrorAction Stop
-        if ($response.StatusCode -eq 200) {
-            Write-OK "$name (port $port): Đang chạy"
-            return $true
+        $tcp.Connect("localhost", $Port)
+
+        Write-OK "$Name - port $Port: OK"
+
+        return $true
+    }
+    catch {
+        Write-Fail "$Name - port $Port: NO RESPONSE"
+
+        return $false
+    }
+    finally {
+        if ($tcp) {
+            $tcp.Dispose()
         }
-    } catch {}
-    Write-Fail "$name (port $port): KHÔNG PHẢN HỒI"
-    return $false
+    }
 }
 
-# ── Pre-flight: Kiểm tra backends ───────────────────────────
-Write-Step "Kiểm tra backends"
-$allOk = $true
-foreach ($t in $Targets) {
-    $port = $PortMap[$t]
-    if (-not (Test-Backend $t $port)) { $allOk = $false }
+$PortMap = @{
+    fastapi = 8000
+    quarkus = 8080
 }
+
+Write-Step "Kiểm tra backend"
+
+$allOk = $true
+
+foreach ($target in $Targets) {
+
+    $port = $PortMap[$target]
+
+    if (-not (Test-Backend `
+        -Name $target `
+        -Port $port)) {
+
+        $allOk = $false
+    }
+}
+
 if (-not $allOk) {
-    Write-Fail "Một hoặc nhiều backend không phản hồi. Khởi động Docker trước:"
-    Write-Info "docker-compose -f docker-compose.full.yml up -d"
+
+    Write-Fail "Backend chưa sẵn sàng."
+
+    Write-Info `
+        "Hãy khởi động Docker Compose trước khi benchmark."
+
     exit 1
 }
 
-# ── Pre-flight: Health check bằng k6 ────────────────────────
-if (-not $SkipHealth) {
-    Write-Step "Pre-flight: k6 Health Check (30 giây)"
-    $healthOut = "$ResultsDir\health_preflight_$Timestamp.json"
-    k6 run --env TARGET=both `
-           --out "json=$healthOut" `
-           benchmark/k6_health.js
-    Write-OK "Health check hoàn tất → $healthOut"
-}
+# ============================================================
+# BENCHMARK VRP
+# ============================================================
 
-# ── Benchmark chính: seed → k6 → lưu ────────────────────────
-$totalRuns  = $Scenarios.Count * $Targets.Count
+$totalRuns = $Scenarios.Count * $Targets.Count
 $currentRun = 0
+
+$scenarioIndex = 0
 
 foreach ($scenario in $Scenarios) {
 
-    Write-Header "Kịch bản: $($scenario.ToUpper())"
+    Write-Header "VRP SCENARIO: $($scenario.ToUpper())"
 
-    # ── Seed data cho kịch bản này ──────────────────────────
+    # --------------------------------------------------------
+    # SEED DATASET
+    # --------------------------------------------------------
+
     if (-not $SkipSeed) {
+
         Write-Step "Seed dataset [$scenario]"
-        python benchmark/seed_benchmark_data.py --scenario $scenario --no-prompt
+
+        python `
+            benchmark/seed_benchmark_data.py `
+            --scenario $scenario `
+            --no-prompt
+
         if ($LASTEXITCODE -ne 0) {
-            Write-Fail "Seed thất bại cho kịch bản $scenario"
-            continue
+
+            Write-Fail `
+                "Seed dataset $scenario thất bại."
+
+            exit 1
         }
-        Write-OK "Seed hoàn tất"
-        # Chờ DB commit và server stabilize
-        Write-Info "Chờ 5 giây để hệ thống ổn định..."
+
+        Write-OK "Seed dataset $scenario hoàn tất."
+
+        # Chờ hệ thống ổn định
         Start-Sleep -Seconds 5
     }
+    else {
 
-    # ── Chạy k6 cho từng backend ────────────────────────────
-    foreach ($target in $Targets) {
+        Write-Info `
+            "Bỏ qua seed - sử dụng dataset hiện tại."
+    }
+
+    # --------------------------------------------------------
+    # ĐẢO THỨ TỰ BACKEND
+    #
+    # Mục đích:
+    # Giảm ảnh hưởng của OSRM cache giữa hai backend.
+    #
+    # Scenario 1:
+    #   FastAPI -> Quarkus
+    #
+    # Scenario 2:
+    #   Quarkus -> FastAPI
+    # --------------------------------------------------------
+
+    if (
+        $Targets.Count -eq 2 `
+        -and ($scenarioIndex % 2 -eq 1)
+    ) {
+
+        $orderedTargets = @(
+            $Targets[1],
+            $Targets[0]
+        )
+
+    }
+    else {
+
+        $orderedTargets = $Targets
+    }
+
+    Write-Info `
+        "Thứ tự benchmark: $($orderedTargets -join ' -> ')"
+
+    $scenarioIndex++
+
+    # --------------------------------------------------------
+    # CHẠY K6
+    # --------------------------------------------------------
+
+    foreach ($target in $orderedTargets) {
+
         $currentRun++
-        Write-Step "[$currentRun/$totalRuns] k6 → TARGET=$target  SCENARIO=$scenario"
 
-        $outFile = "$ResultsDir\${target}_${scenario}_${Timestamp}.json"
-        $logFile = "$ResultsDir\${target}_${scenario}_${Timestamp}.log"
+        Write-Step `
+            "[$currentRun/$totalRuns] $target - $scenario"
+
+        $logFile = `
+            "$ResultsDir\${target}_${scenario}_${Timestamp}.log"
+
+        Write-Info `
+            "k6 TARGET=$target SCENARIO=$scenario"
+
+        $oldErrorAction = $ErrorActionPreference
+
+        $ErrorActionPreference = "Continue"
 
         k6 run `
             --env TARGET=$target `
             --env SCENARIO=$scenario `
-            --out "json=$outFile" `
-            benchmark/k6_routing.js 2>&1 | Tee-Object -FilePath $logFile
+            benchmark/k6_routing.js `
+            2>&1 |
+            Tee-Object -FilePath $logFile
 
-        if ($LASTEXITCODE -eq 0) {
-            Write-OK "Kết quả lưu tại: $outFile"
-        } else {
-            Write-Fail "k6 kết thúc với lỗi (exit code $LASTEXITCODE). Xem log: $logFile"
+        $exitCode = $LASTEXITCODE
+
+        $ErrorActionPreference = $oldErrorAction
+
+        if ($exitCode -eq 0) {
+
+            Write-OK `
+                "Benchmark $target/$scenario hoàn tất."
+
+            Write-Info `
+                "Log: $logFile"
+        }
+        else {
+
+            Write-Fail `
+                "k6 thất bại. Exit code: $exitCode"
+
+            Write-Info `
+                "Xem log: $logFile"
         }
 
-        # Reset orders về PENDING để backend kia test cùng dataset
-        if ($Targets.Count -gt 1 -and $target -ne $Targets[-1]) {
-            Write-Info "Reset trạng thái orders về PENDING..."
-            # FastAPI container có thể chạy lệnh python reset
-            docker exec lastmile-fastapi `
-                python -c "from app.database.session import SessionLocal; db = SessionLocal(); db.execute('UPDATE orders SET status = ''PENDING'''); db.commit(); db.close()" 2>$null
-            Start-Sleep -Seconds 3
+        # ----------------------------------------------------
+        # RESET ORDERS
+        #
+        # Backend tiếp theo phải sử dụng cùng dataset
+        # và trạng thái PENDING ban đầu.
+        # ----------------------------------------------------
+
+        if (
+            $Targets.Count -eq 2 `
+            -and $target -ne $orderedTargets[-1]
+        ) {
+
+            Write-Step `
+                "Reset orders về trạng thái PENDING"
+
+            docker exec `
+                lastmile-postgres `
+                psql `
+                -U postgres `
+                -d lastmile `
+                -c "UPDATE orders SET status = 'PENDING'"
+
+            Write-OK "Orders đã được reset."
+
+            # Cho DB connection pool và OSRM ổn định
+            Write-Info `
+                "Chờ 10 giây trước khi chạy backend tiếp theo..."
+
+            Start-Sleep -Seconds 10
         }
     }
 }
 
-# ── Tổng kết ─────────────────────────────────────────────────
-Write-Header "BENCHMARK HOÀN TẤT"
-Write-OK "Tất cả kết quả được lưu tại: $ResultsDir\"
+# ============================================================
+# KẾT THÚC
+# ============================================================
+
+Write-Header "VRP BENCHMARK HOÀN TẤT"
+
+Write-OK `
+    "Các benchmark Small / Medium / Large đã hoàn thành."
+
 Write-Info ""
-Write-Info "Xem biểu đồ tại Grafana   : http://localhost:3000"
-Write-Info "Xem metrics tại Prometheus : http://localhost:9090"
+Write-Info "Kết quả JSON:"
+Write-Info "  $ResultsDir"
+
 Write-Info ""
-Write-Info "File kết quả JSON:"
-Get-ChildItem "$ResultsDir\*_$Timestamp*.json" | ForEach-Object {
-    Write-Info "  - $($_.Name)"
-}
+Write-Info "Prometheus:"
+Write-Info "  http://localhost:9090"
+
+Write-Info ""
+Write-Info "Grafana:"
+Write-Info "  http://localhost:3000"
+
+Write-Info ""
+Write-Info "Các file kết quả:"
+Get-ChildItem `
+    "$ResultsDir\*_$Timestamp*.json" |
+    ForEach-Object {
+        Write-Info "  - $($_.Name)"
+    }

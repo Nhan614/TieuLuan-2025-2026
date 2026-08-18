@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Các hàm tiện ích kiểm tra ràng buộc đường cấm (RegionRestriction)
+ * CÃƒÂ¡c hÃƒÂ m tiÃ¡Â»â€¡n ÃƒÂ­ch kiÃ¡Â»Æ’m tra rÃƒÂ ng buÃ¡Â»â„¢c Ã„â€˜Ã†Â°Ã¡Â»Âng cÃ¡ÂºÂ¥m (RegionRestriction)
  */
 public class RestrictionUtils {
 
@@ -47,7 +47,7 @@ public class RestrictionUtils {
     }
 
     // =========================================================
-    // 2. Kiểm tra Arc cắt Restriction LineString
+    // 2. KiÃ¡Â»Æ’m tra Arc cÃ¡ÂºÂ¯t Restriction LineString
     // =========================================================
 
     private static final java.util.concurrent.ConcurrentHashMap<String, List<double[]>> geometryCache = new java.util.concurrent.ConcurrentHashMap<>();
@@ -75,7 +75,7 @@ public class RestrictionUtils {
 
             List<double[]> coords = new ArrayList<>();
             for (JsonNode c : coordsNode) {
-                // GeoJSON lưu [lon, lat] -> đổi thành [lat, lon]
+                // GeoJSON lÃ†Â°u [lon, lat] -> Ã„â€˜Ã¡Â»â€¢i thÃƒÂ nh [lat, lon]
                 coords.add(new double[]{c.get(1).asDouble(), c.get(0).asDouble()});
             }
             
@@ -104,7 +104,7 @@ public class RestrictionUtils {
     }
 
     // =========================================================
-    // 3. Kiểm tra xe có bị cấm bởi restriction
+    // 3. KiÃ¡Â»Æ’m tra xe cÃƒÂ³ bÃ¡Â»â€¹ cÃ¡ÂºÂ¥m bÃ¡Â»Å¸i restriction
     // =========================================================
 
     public static boolean vehicleMatchesRestriction(String vehicleType, int grossWeight, RegionRestriction restriction) {
@@ -113,7 +113,7 @@ public class RestrictionUtils {
     }
 
     // =========================================================
-    // 4. Kiểm tra overlap khung giờ
+    // 4. KiÃ¡Â»Æ’m tra overlap khung giÃ¡Â»Â
     // =========================================================
 
     public static boolean timeWindowsOverlap(int twStart, int twEnd, int resStart, int resEnd) {

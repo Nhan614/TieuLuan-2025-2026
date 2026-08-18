@@ -1,5 +1,5 @@
 import http from "k6/http";
-import { check, group } from "k6";
+import { check, group, sleep } from "k6";
 import { Trend, Rate, Counter } from "k6/metrics";
 import { textSummary } from "https://jslib.k6.io/k6-summary/0.0.2/index.js";
 
@@ -43,18 +43,20 @@ const successCounter = new Counter("successful_optimizations");
 // Lý do số VUs thấp: /routing/optimize là CPU-bound nặng (giải VRP).
 // Mỗi request có thể mất 5–30 giây. Chạy nhiều VUs song song không phản
 // ánh thực tế mà chỉ làm OSRM/DB quá tải và cho kết quả lệch.
+//
+// Iterations đã tăng so với phiên bản cũ để đảm bảo sample size
+// đủ lớn cho p95 có ý nghĩa thống kê (cần ít nhất 20 mẫu).
 const SCENARIO_CONFIG = {
-  small: { vus: 1, iterations: 5, description: "10 orders / 3 vehicles" },
-  medium: { vus: 3, iterations: 5, description: "50 orders / 8 vehicles" },
-  large: { vus: 5, iterations: 5, description: "100 orders / 15 vehicles" },
+  small:  { vus: 1, iterations: 20, description: "10 orders / 3 vehicles" },
+  medium: { vus: 3, iterations: 10, description: "50 orders / 8 vehicles" },   // 3×10=30 mẫu
+  large:  { vus: 2, iterations: 15, description: "200 orders / 30 vehicles" }, // 2×15=30 mẫu
 };
 
 const cfg = SCENARIO_CONFIG[SCENARIO] || SCENARIO_CONFIG.small;
 
 export const options = {
   vus: cfg.vus,
-  iterations: cfg.vus * cfg.iterations,  // mỗi VU chạy iterations lần
-  timeout: "300s",                    // timeout toàn bộ test
+  iterations: cfg.vus * cfg.iterations,  // tổng iterations = vus × iterations/vu
 
   thresholds: {
     // ── Ngưỡng thời gian HTTP tổng ─────────────────────────
@@ -71,6 +73,24 @@ export const options = {
     "error_rate": ["rate<0.05"],  // < 5%
   },
 };
+
+// ── Warm-up Phase (chạy 1 lần trước khi đo chính thức) ────
+// Mục đích: Làm nóng JVM JIT compiler (Quarkus) và OSRM route cache.
+// Không ảnh hưởng đến metrics chính vì setup() không được tính vào
+// các thresholds hay custom metrics.
+export function setup() {
+  console.log(`[SETUP] Warm-up ${TARGET.toUpperCase()} – gửi 2 request để khởi động JIT/cache...`);
+  for (let i = 0; i < 2; i++) {
+    const r = http.post(
+      `${BASE_URL}/api/v1/routing/optimize?include_geometry=false`,
+      null,
+      { headers: HEADERS, timeout: "120s" }
+    );
+    console.log(`[SETUP] Warm-up #${i + 1}: status=${r.status}, duration=${r.timings.duration.toFixed(0)}ms`);
+    sleep(1);
+  }
+  console.log(`[SETUP] Warm-up hoàn tất. Bắt đầu đo chính thức...`);
+}
 
 // ── Headers ───────────────────────────────────────────────
 const HEADERS = { "Content-Type": "application/json" };
@@ -97,7 +117,7 @@ export default function () {
 
   group(`[${TARGET.toUpperCase()}] VRP Optimize — ${SCENARIO.toUpperCase()}`, function () {
     const res = http.post(
-      `${BASE_URL}/api/v1/routing/optimize`,
+      `${BASE_URL}/api/v1/routing/optimize?include_geometry=false`,
       null,
       {
         headers: HEADERS,

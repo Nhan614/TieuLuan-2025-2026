@@ -28,9 +28,9 @@ $ErrorActionPreference = "Stop"
 # ============================================================
 
 param(
-    [string]$Scenario = "all",       # all | small | medium | large
-    [string]$Target   = "both",      # both | fastapi | quarkus
-    [switch]$SkipSeed = $false
+    [string]$Scenario = "all",
+    [string]$Target   = "both",
+    [switch]$SkipSeed
 )
 
 # ============================================================
@@ -155,12 +155,12 @@ function Test-Backend {
     try {
         $tcp.Connect("localhost", $Port)
 
-        Write-OK "$Name - port $Port: OK"
+        Write-OK "$Name - port ${Port}: OK"
 
         return $true
     }
     catch {
-        Write-Fail "$Name - port $Port: NO RESPONSE"
+        Write-Fail "$Name - port ${Port}: NO RESPONSE"
 
         return $false
     }

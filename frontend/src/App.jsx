@@ -1,13 +1,9 @@
-import React from 'react'
-import RouteMap from './RouteMap'
-import './App.css'
+import React from 'react';
+import RouteMap from './RouteMap';
+import './index.css';
 
 function App() {
-  return (
-    <div className="App">
-      <RouteMap />
-    </div>
-  )
+  return <RouteMap />;
 }
 
-export default App
+export default App;

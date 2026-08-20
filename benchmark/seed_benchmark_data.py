@@ -4,9 +4,9 @@ seed_benchmark_data.py
 Script tạo dữ liệu thực nghiệm cho Benchmark Last-Mile Delivery.
 
 Tạo ra 3 bộ dataset có kích thước khác nhau:
-  - small:  10 orders,  3 vehicles
-  - medium: 50 orders,  8 vehicles
-  - large:  100 orders, 15 vehicles
+  - small:  
+  - medium: 
+  - large:  
 
 Cách chạy:
   # Seed 1 kịch bản cụ thể (dùng trong script tự động):
@@ -78,9 +78,9 @@ VEHICLE_TYPE_DISTRIBUTION = (
 )
 
 SCENARIOS = {
-    "small":  {"orders": 10,  "vehicles": 3},
-    "medium": {"orders": 50,  "vehicles": 8},
-    "large":  {"orders": 200, "vehicles": 30},
+    "small":  {"orders": 100, "vehicles": 12},
+    "medium": {"orders": 200, "vehicles": 30},
+    "large":  {"orders": 500, "vehicles": 50},
 }
 
 # ── Helpers ──────────────────────────────────────────────────

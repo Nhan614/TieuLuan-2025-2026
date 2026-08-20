@@ -135,23 +135,36 @@ export default function () {
       body = JSON.parse(res.body);
     } catch (_) { /* body parse lỗi – sẽ bị bắt ở checks */ }
 
+    // ── Normalize response: hỗ trợ 2 format ─────────────
+    // FastAPI : { status, message, data: { routes, benchmark, ... } }
+    // Quarkus : { routes, benchmark, summary, unassigned_orders }  (không wrapper)
+    const payload = (body?.data !== undefined) ? body.data : body;
+
     // ── Kiểm tra kết quả ─────────────────────────────────
-    // Lưu ý: API wrapper có dạng { status, message, data: { routes, benchmark, ... } }
     const success = check(res, {
-      "optimize: status 200": (r) => r.status === 200,
-      "optimize: has data": (_) => body !== null && body.data !== undefined,
-      "optimize: has routes": (_) => Array.isArray(body?.data?.routes),
-      "optimize: routes not empty": (_) => (body?.data?.routes?.length ?? 0) > 0,
-      "optimize: has benchmark": (_) => body?.data?.benchmark !== undefined,
-      "optimize: has execution_ms": (_) => typeof body?.data?.benchmark?.execution_time_ms === "number",
+      "optimize: status 200":      (r) => r.status === 200,
+      "optimize: has payload":     (_) => payload !== null && payload !== undefined,
+      "optimize: has routes":      (_) => Array.isArray(payload?.routes),
+      "optimize: routes not empty":(_) => (payload?.routes?.length ?? 0) > 0,
+      "optimize: has benchmark":   (_) => payload?.benchmark !== undefined,
+      "optimize: has execution_ms":(_) => typeof payload?.benchmark?.execution_time_ms === "number",
     });
 
     errorRate.add(!success);
 
     // ── Ghi solver time từ response (metric quan trọng nhất) ──
-    if (body?.data?.benchmark?.execution_time_ms !== undefined) {
-      solverTimeTrend.add(body.data.benchmark.execution_time_ms);
+    if (payload?.benchmark?.execution_time_ms !== undefined) {
+      solverTimeTrend.add(payload.benchmark.execution_time_ms);
       successCounter.add(1);
+
+      // Log mỗi lần để dễ debug
+      console.log(
+        `[${TARGET.toUpperCase()}][${SCENARIO}]` +
+        ` solver=${payload.benchmark.execution_time_ms.toFixed(0)}ms` +
+        ` routes=${payload.routes?.length ?? 0}` +
+        ` orders=${payload.summary?.order_count ?? "?"}` +
+        ` unassigned=${(payload.unassigned_orders ?? payload.summary?.unassigned_count) ?? 0}`
+      );
     }
   });
 }

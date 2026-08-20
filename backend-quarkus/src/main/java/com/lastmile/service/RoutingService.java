@@ -385,9 +385,9 @@ public class RoutingService {
             for (Order o : orders) {
                 result.unassigned.add(Map.of(
                         "order_code", o.code,
-                        "address", o.address != null ? o.address : "HÃ¡Â»â€œ ChÃƒÂ­ Minh",
+                        "address", o.address != null ? o.address : "Hồ Chí Minh",
                         "demand", o.demand != null ? o.demand : 0,
-                        "reason", "KhÃƒÂ´ng cÃƒÂ³ xe phÃƒÂ¹ hÃ¡Â»Â£p trong nhÃƒÂ³m"));
+                        "reason", "Không có xe phù hợp trong nhóm"));
             }
             return result;
         }
@@ -580,9 +580,9 @@ public class RoutingService {
                         Order o = clusterOrders.get(oIdx);
                         Map<String, Object> unassigned = new HashMap<>();
                         unassigned.put("order_code", o.code);
-                        unassigned.put("address", o.address != null ? o.address : "HÃ¡Â»â€œ ChÃƒÂ­ Minh");
+                        unassigned.put("address", o.address != null ? o.address : "Hồ Chí Minh");
                         unassigned.put("demand", o.demand != null ? o.demand : 0);
-                        unassigned.put("reason", "Vi phÃ¡ÂºÂ¡m rÃƒÂ ng buÃ¡Â»â„¢c thÃ¡Â»Âi gian (Time Window)");
+                        unassigned.put("reason", "Vi phạm ràng buộc thời gian (Time Window)");
                         result.unassigned.add(unassigned);
                     }
                 }
@@ -590,9 +590,9 @@ public class RoutingService {
                 for (Order o : clusterOrders) {
                     Map<String, Object> unassigned = new HashMap<>();
                     unassigned.put("order_code", o.code);
-                    unassigned.put("address", o.address != null ? o.address : "HÃ¡Â»â€œ ChÃƒÂ­ Minh");
+                    unassigned.put("address", o.address != null ? o.address : "Hồ Chí Minh");
                     unassigned.put("demand", o.demand != null ? o.demand : 0);
-                    unassigned.put("reason", "Solver khÃƒÂ´ng tÃƒÂ¬m Ã„â€˜Ã†Â°Ã¡Â»Â£c lÃ¡Â»â„¢ trÃƒÂ¬nh khÃ¡ÂºÂ£ thi (VÃ†Â°Ã¡Â»Â£t tÃ¡ÂºÂ£i / Time Window)");
+                    unassigned.put("reason", "Solver không tìm được lộ trình khả thi (Vượt tải / Time Window)");
                     result.unassigned.add(unassigned);
                 }
             }

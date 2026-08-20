@@ -1,9 +1,362 @@
-* {
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+/* ═══════════════════════════════════════════
+   CSS DESIGN TOKENS – LastMile Dispatcher
+═══════════════════════════════════════════ */
+:root {
+  /* Colors – Dark Navy Palette */
+  --color-bg:         #0a0f1e;
+  --color-surface:    #0f172a;
+  --color-surface-2:  #1e293b;
+  --color-surface-3:  #263349;
+  --color-border:     #1e3a5f;
+  --color-border-dim: #1e293b;
+
+  /* Brand */
+  --color-primary:    #38bdf8;
+  --color-primary-dim:#0c4a6e;
+  --color-success:    #10b981;
+  --color-warning:    #f59e0b;
+  --color-danger:     #ef4444;
+  --color-info:       #818cf8;
+
+  /* Text */
+  --color-text:       #f8fafc;
+  --color-text-2:     #cbd5e1;
+  --color-text-muted: #64748b;
+
+  /* Vehicle badges */
+  --badge-motorbike-bg:    #1e3a8a;
+  --badge-motorbike-text:  #93c5fd;
+  --badge-motorbike-border:#2563eb;
+  --badge-van-bg:          #064e3b;
+  --badge-van-text:        #34d399;
+  --badge-van-border:      #059669;
+  --badge-truck-bg:        #78350f;
+  --badge-truck-text:      #fbbf24;
+  --badge-truck-border:    #d97706;
+
+  /* Status */
+  --status-pending-bg:     #1e3a8a;
+  --status-pending-text:   #93c5fd;
+  --status-assigned-bg:    #064e3b;
+  --status-assigned-text:  #34d399;
+  --status-delivering-bg:  #78350f;
+  --status-delivering-text:#fbbf24;
+  --status-completed-bg:   #14532d;
+  --status-completed-text: #4ade80;
+  --status-cancelled-bg:   #450a0a;
+  --status-cancelled-text: #f87171;
+
+  /* Spacing */
+  --sp-xs: 4px;
+  --sp-sm: 8px;
+  --sp-md: 12px;
+  --sp-lg: 16px;
+  --sp-xl: 24px;
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Sidebar */
+  --sidebar-width: 390px;
+  --header-height: 56px;
+  --timeline-height: 120px;
+}
+
+/* ═══════════════════════════════════════════
+   RESET
+═══════════════════════════════════════════ */
+*, *::before, *::after {
   box-sizing: border-box;
+  margin: 0;
+  padding: 0;
 }
 
 body {
-  margin: 0;
-  padding: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ═══════════════════════════════════════════
+   SCROLLBAR
+═══════════════════════════════════════════ */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: var(--color-surface); }
+::-webkit-scrollbar-thumb {
+  background: var(--color-surface-3);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--color-border); }
+
+/* ═══════════════════════════════════════════
+   UTILITIES
+═══════════════════════════════════════════ */
+.flex         { display: flex; }
+.flex-col     { flex-direction: column; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.gap-sm       { gap: var(--sp-sm); }
+.gap-md       { gap: var(--sp-md); }
+.gap-lg       { gap: var(--sp-lg); }
+.flex-1       { flex: 1; }
+.overflow-hidden { overflow: hidden; }
+.overflow-y-auto { overflow-y: auto; }
+
+/* ═══════════════════════════════════════════
+   ANIMATIONS
+═══════════════════════════════════════════ */
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
+}
+
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+
+.fade-in {
+  animation: fadeSlideIn 0.2s ease both;
+}
+
+.loading-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--color-surface-2) 25%,
+    var(--color-surface-3) 50%,
+    var(--color-surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: var(--radius-sm);
+}
+
+/* ═══════════════════════════════════════════
+   SHARED BADGE COMPONENT
+═══════════════════════════════════════════ */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid;
+  white-space: nowrap;
+}
+
+.badge-motorbike {
+  background-color: var(--badge-motorbike-bg);
+  color: var(--badge-motorbike-text);
+  border-color: var(--badge-motorbike-border);
+}
+.badge-van {
+  background-color: var(--badge-van-bg);
+  color: var(--badge-van-text);
+  border-color: var(--badge-van-border);
+}
+.badge-truck {
+  background-color: var(--badge-truck-bg);
+  color: var(--badge-truck-text);
+  border-color: var(--badge-truck-border);
+}
+
+/* Status badges */
+.badge-PENDING    { background: var(--status-pending-bg);    color: var(--status-pending-text);    border-color: var(--badge-motorbike-border); }
+.badge-ASSIGNED   { background: var(--status-assigned-bg);   color: var(--status-assigned-text);   border-color: var(--badge-van-border); }
+.badge-DELIVERING { background: var(--status-delivering-bg); color: var(--status-delivering-text); border-color: var(--badge-truck-border); }
+.badge-COMPLETED  { background: var(--status-completed-bg);  color: var(--status-completed-text);  border-color: #16a34a; }
+.badge-CANCELLED  { background: var(--status-cancelled-bg);  color: var(--status-cancelled-text);  border-color: #991b1b; }
+
+/* ═══════════════════════════════════════════
+   TAB SYSTEM
+═══════════════════════════════════════════ */
+.tab-bar {
+  display: flex;
+  background: var(--color-surface-2);
+  border-bottom: 1px solid var(--color-border-dim);
+  flex-shrink: 0;
+}
+
+.tab-btn {
+  flex: 1;
+  padding: 11px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  white-space: nowrap;
+}
+
+.tab-btn:hover {
+  color: var(--color-text-2);
+  background: rgba(255,255,255,0.04);
+}
+
+.tab-btn.active {
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border-bottom-color: var(--color-primary);
+}
+
+.tab-btn.active-warning {
+  color: var(--color-warning);
+  background: var(--color-surface);
+  border-bottom-color: var(--color-warning);
+}
+
+/* ═══════════════════════════════════════════
+   CARD SHARED
+═══════════════════════════════════════════ */
+.card {
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-dim);
+  border-radius: var(--radius-md);
+  padding: var(--sp-md);
+  margin-bottom: var(--sp-sm);
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.card:hover {
+  background: var(--color-surface-3);
+  box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+}
+
+.card.clickable { cursor: pointer; }
+
+/* ═══════════════════════════════════════════
+   PROGRESS BAR
+═══════════════════════════════════════════ */
+.progress-track {
+  width: 100%;
+  height: 5px;
+  background: var(--color-surface);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+/* ═══════════════════════════════════════════
+   BUTTON
+═══════════════════════════════════════════ */
+.btn {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+  font-family: inherit;
+}
+
+.btn-ghost {
+  background: var(--color-surface-3);
+  color: var(--color-text-2);
+}
+
+.btn-ghost:hover { opacity: 0.85; }
+
+.btn-primary {
+  background: var(--color-primary-dim);
+  color: var(--color-primary);
+  border: 1px solid rgba(56,189,248,0.3);
+}
+
+.btn-primary:hover { opacity: 0.85; }
+
+/* Filter pills */
+.filter-pill {
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border-dim);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.15s, color 0.15s;
+}
+
+.filter-pill:hover {
+  background: var(--color-surface-3);
+  color: var(--color-text-2);
+}
+
+.filter-pill.active {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: var(--color-primary);
+}
+
+/* ═══════════════════════════════════════════
+   EMPTY STATE
+═══════════════════════════════════════════ */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.empty-state .icon { font-size: 28px; }
+
+/* ═══════════════════════════════════════════
+   ERROR / LOADING STATES
+═══════════════════════════════════════════ */
+.error-box {
+  background: #450a0a;
+  border: 1px solid #991b1b;
+  color: #f87171;
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 12px;
+  margin: 8px 0;
+}
+
+.loading-text {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  padding: 12px 0;
+  text-align: center;
+  animation: pulse-dot 1.5s infinite;
+}
+
+/* ═══════════════════════════════════════════
+   LEAFLET POPUP OVERRIDE
+═══════════════════════════════════════════ */
+.leaflet-popup-content-wrapper {
+  border-radius: var(--radius-md) !important;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4) !important;
+}
+
+.leaflet-popup-content {
+  margin: 10px 14px !important;
+  font-family: 'Inter', sans-serif !important;
 }

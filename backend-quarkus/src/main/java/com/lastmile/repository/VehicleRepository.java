@@ -10,7 +10,7 @@ import java.util.List;
 public class VehicleRepository implements PanacheRepositoryBase<Vehicle, Integer> {
 
     /**
-     * Láº¥y táº¥t cáº£ xe Ä‘ang hoáº¡t Ä‘á»™ng (is_active = 1).
+     * Lấy các xe đang hoạt động (is_active = 1).
      */
     public List<Vehicle> findAvailable() {
         return list("isActive", 1);

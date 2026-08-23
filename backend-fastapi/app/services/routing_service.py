@@ -345,16 +345,40 @@ class RoutingService:
         # Tùy chọn: Gọi cân bằng tải để tránh cụm quá nhiều đơn
         clustered_data, sorted_vehicles = self._balance_clusters_multi_constraints(clustered_data, vehicles)
 
-        # 3. Phân bổ đội xe (Round-Robin) vào các vùng
+        # 3. Phân bổ đội xe (Dynamic Proportional Fleet Allocation)
         sorted_vehicles = sorted(
             vehicles, 
             key=lambda v: (v.capacity or 999999, getattr(v, 'max_volume', None) or 999999), 
             reverse=True
         )
         
+        cluster_demand = [0] * k
+        for i in range(k):
+            if i < len(clustered_data):
+                for p in clustered_data[i]:
+                    order_obj = p["order_obj"]
+                    cluster_demand[i] += (order_obj.demand or 1)
+            
+            if cluster_demand[i] == 0:
+                cluster_demand[i] = 1
+
+        allocated_cap = [0] * k
         fleet_pools = [[] for _ in range(k)]
-        for i, vehicle in enumerate(sorted_vehicles):
-            fleet_pools[i % k].append(vehicle)
+        
+        for vehicle in sorted_vehicles:
+            cap = vehicle.capacity or 999999
+            
+            best_cluster = 0
+            min_ratio = float('inf')
+            
+            for i in range(k):
+                ratio = allocated_cap[i] / cluster_demand[i]
+                if ratio < min_ratio:
+                    min_ratio = ratio
+                    best_cluster = i
+                    
+            fleet_pools[best_cluster].append(vehicle)
+            allocated_cap[best_cluster] += cap
 
         # 4. Duyệt qua từng vùng và giải VRP toàn cục cho vùng đó
         for i in range(k):

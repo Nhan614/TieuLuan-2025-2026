@@ -6,10 +6,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.util.List;
 
-/**
- * JPA Entity ánh xạ tới bảng "depots" (dùng chung với FastAPI).
- * Chỉ đọc – không tạo / xóa bảng.
- */
 @Entity
 @Table(name = "depots")
 public class Depot extends PanacheEntityBase {

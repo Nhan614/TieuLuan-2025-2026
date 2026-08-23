@@ -115,7 +115,7 @@ if ($oldFiles.Count -gt 0) {
 # THÔNG TIN BENCHMARK
 # ============================================================
 
-Write-Header "LAST MILE DELIVERY - VRP BENCHMARK"
+Write-Header "LAST MILE DELIVERY - BENCHMARK"
 
 Write-Info "Scenario : $($Scenarios -join ', ')"
 Write-Info "Target   : $($Targets -join ', ')"
@@ -203,7 +203,7 @@ if (-not $allOk) {
 }
 
 # ============================================================
-# BENCHMARK VRP
+# BENCHMARK 
 # ============================================================
 
 $totalRuns = $Scenarios.Count * $Targets.Count
@@ -213,7 +213,7 @@ $scenarioIndex = 0
 
 foreach ($scenario in $Scenarios) {
 
-    Write-Header "VRP SCENARIO: $($scenario.ToUpper())"
+    Write-Header " SCENARIO: $($scenario.ToUpper())"
 
     # --------------------------------------------------------
     # SEED DATASET

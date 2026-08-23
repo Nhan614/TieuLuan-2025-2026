@@ -4,9 +4,6 @@ import com.lastmile.enums.VehicleType;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 
-/**
- * JPA Entity ánh xạ tới bảng "vehicles" (dùng chung với FastAPI).
- */
 @Entity
 @Table(name = "vehicles")
 public class Vehicle extends PanacheEntityBase {

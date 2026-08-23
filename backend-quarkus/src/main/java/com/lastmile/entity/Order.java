@@ -6,9 +6,6 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/**
- * JPA Entity ánh xạ tới bảng "orders" (dùng chung với FastAPI).
- */
 @Entity
 @Table(name = "orders")
 public class Order extends PanacheEntityBase {

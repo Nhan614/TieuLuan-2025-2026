@@ -35,7 +35,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
 
   osrm:
-    image: osrm/osrm-backend:latest
+    image: osrm/osrm-backend:v5.25.0
     container_name: lastmile-osrm
     restart: unless-stopped
     networks:
@@ -51,7 +51,7 @@ services:
       /data/ho-chi-minh.osrm
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.14.0
     container_name: lastmile-prometheus
     restart: unless-stopped
     networks:
@@ -63,7 +63,7 @@ services:
       - prometheus_data:/prometheus
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.0.7
     container_name: lastmile-grafana
     restart: unless-stopped
     networks:

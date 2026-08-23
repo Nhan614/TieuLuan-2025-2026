@@ -78,8 +78,8 @@ const MapView = ({ data, visibleVehicles, focusTarget }) => {
         preferCanvas
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; Google Maps'
+          url="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
         />
 
         <FlyController focusTarget={focusTarget} />
@@ -158,54 +158,8 @@ const MapView = ({ data, visibleVehicles, focusTarget }) => {
           );
         })}
 
-        {/* Cấm đường / Vùng cấm */}
-        {restrictions.map((r, idx) => {
-          if (!r.geometry) return null;
-          try {
-            const geo = typeof r.geometry === 'string' ? JSON.parse(r.geometry) : r.geometry;
-            if (!geo.coordinates) return null;
-            
-            // GeoJSON: [lon, lat] -> Leaflet: [lat, lon]
-            const rType = r.restriction_type || r.type || 'REGION';
-            const isRoad = rType === 'ROAD';
-            const color = isRoad ? '#ef4444' : '#f59e0b';
-            
-            if (geo.type === 'LineString') {
-              const pos = geo.coordinates.map(c => [c[1], c[0]]);
-              return (
-                <React.Fragment key={`res-${r.id || idx}`}>
-                  {/* Glow / Border Effect */}
-                  <Polyline positions={pos} color="#000000" weight={10} opacity={0.5} />
-                  {/* Core Line */}
-                  <Polyline positions={pos} color={color} weight={6} dashArray={isRoad ? "8, 8" : ""} opacity={1}>
-                    <Popup>
-                      <div style={{ fontFamily: 'Inter,sans-serif' }}>
-                        <strong style={{ color }}>{isRoad ? '🛣️' : '🗺️'} {r.name}</strong>
-                        <div style={{ fontSize: '11px', marginTop: '4px' }}>{r.description || 'Khu vực hạn chế'}</div>
-                      </div>
-                    </Popup>
-                  </Polyline>
-                </React.Fragment>
-              );
-            } else if (geo.type === 'Polygon') {
-              // GeoJSON polygon coordinates are nested: [[[lon, lat], ...]]
-              const pos = geo.coordinates[0].map(c => [c[1], c[0]]);
-              return (
-                <Polygon key={`res-${r.id || idx}`} positions={pos} color={color} weight={2} fillColor={color} fillOpacity={0.3}>
-                  <Popup>
-                    <div style={{ fontFamily: 'Inter,sans-serif' }}>
-                      <strong style={{ color }}>🗺️ {r.name}</strong>
-                      <div style={{ fontSize: '11px', marginTop: '4px' }}>{r.description || 'Khu vực cấm/hạn chế'}</div>
-                    </div>
-                  </Popup>
-                </Polygon>
-              );
-            }
-          } catch (e) {
-            console.warn("Invalid restriction geometry", e);
-          }
-          return null;
-        })}
+        {/* Cấm đường / Vùng cấm - Tạm ẩn theo yêu cầu */}
+        {/* restrictions.map(...) */}
       </MapContainer>
     </div>
   );

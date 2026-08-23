@@ -17,7 +17,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * DÃ¡Â»â€¹ch vÃ¡Â»Â¥ tÃ¡Â»â€˜i Ã†Â°u hÃƒÂ³a tuyÃ¡ÂºÂ¿n giao hÃƒÂ ng Ã¢â‚¬â€œ mirror cÃ¡Â»Â§a routing_service.py.
+ * Dịch vụ tối ưu hóa tuyến giao hàng – mirror của routing_service.py.
  */
 @ApplicationScoped
 public class RoutingService {
@@ -59,7 +59,7 @@ public class RoutingService {
             return result;
         }
 
-        // 1. TrÃƒÂ­ch xuÃ¡ÂºÂ¥t features thÃƒÂ´
+        // 1. Trích xuất features thô
         double minLat = Double.MAX_VALUE, maxLat = -Double.MAX_VALUE;
         double minLon = Double.MAX_VALUE, maxLon = -Double.MAX_VALUE;
         double minTw = Double.MAX_VALUE, maxTw = -Double.MAX_VALUE;
@@ -105,7 +105,7 @@ public class RoutingService {
             normFeatures.add(new double[] { nLat, nLon, nTw });
         }
 
-        // Init Centroids bÃ¡ÂºÂ±ng Random.sample kiÃ¡Â»Æ’u python (lÃ¡ÂºÂ¥y ngÃ¡ÂºÂ«u nhiÃƒÂªn k phÃ¡ÂºÂ§n tÃ¡Â»Â­)
+        // Init Centroids bằng Random.sample kiểu python (lấy ngẫu nhiên k phần tử)
         List<Integer> indices = new ArrayList<>();
         for (int i = 0; i < points.size(); i++)
             indices.add(i);
@@ -206,6 +206,24 @@ public class RoutingService {
     private void balanceClustersMultiConstraints(List<List<Map<String, Object>>> clusters, List<Vehicle> vehicles) {
         if (clusters.isEmpty() || vehicles.isEmpty())
             return;
+
+        // 1. Sắp xếp danh sách xe giảm dần theo sức chứa và thể tích
+        vehicles.sort((v1, v2) -> {
+            long cap1 = v1.capacity != null ? v1.capacity : 999999L;
+            long cap2 = v2.capacity != null ? v2.capacity : 999999L;
+            if (cap1 != cap2) return Long.compare(cap2, cap1);
+            
+            double vol1 = getVehicleMaxVolume(v1);
+            double vol2 = getVehicleMaxVolume(v2);
+            return Double.compare(vol2, vol1);
+        });
+
+        // 2. Sắp xếp danh sách cụm giảm dần theo tổng trọng lượng
+        clusters.sort((c1, c2) -> {
+            int w1 = getClusterWeight(c1);
+            int w2 = getClusterWeight(c2);
+            return Integer.compare(w2, w1);
+        });
 
         Map<String, Integer> MAX_ORDERS_MAP = Map.of(
                 "MOTORBIKE", 20,
@@ -415,11 +433,41 @@ public class RoutingService {
             return Long.compare(cap2, cap1);
         });
 
+        // --- Bắt đầu: Dynamic Proportional Fleet Allocation ---
+        long[] clusterDemand = new long[k];
+        for (int i = 0; i < k; i++) {
+            if (i < clusteredData.size()) {
+                for (Map<String, Object> p : clusteredData.get(i)) {
+                    Order o = (Order) p.get("order");
+                    clusterDemand[i] += (o.demand != null) ? o.demand : 1;
+                }
+            }
+        }
+
+        long[] allocatedCap = new long[k];
         List<List<Vehicle>> fleetPools = new ArrayList<>();
-        for (int i = 0; i < k; i++)
+        for (int i = 0; i < k; i++) {
             fleetPools.add(new ArrayList<>());
-        for (int i = 0; i < vehicles.size(); i++)
-            fleetPools.get(i % k).add(vehicles.get(i));
+            if (clusterDemand[i] == 0) clusterDemand[i] = 1; // Tránh chia 0
+        }
+
+        for (Vehicle v : vehicles) {
+            long cap = (v.capacity != null) ? v.capacity : 999999L;
+            int bestCluster = 0;
+            double minRatio = Double.MAX_VALUE;
+            
+            // Tìm cụm "đói xe nhất" (Tỷ lệ: Đã Cấp / Nhu Cầu là thấp nhất)
+            for (int i = 0; i < k; i++) {
+                double ratio = (double) allocatedCap[i] / clusterDemand[i];
+                if (ratio < minRatio) {
+                    minRatio = ratio;
+                    bestCluster = i;
+                }
+            }
+            fleetPools.get(bestCluster).add(v);
+            allocatedCap[bestCluster] += cap;
+        }
+        // --- Kết thúc: Dynamic Proportional Fleet Allocation ---
 
         for (int i = 0; i < k; i++) {
             List<Vehicle> poolVehicles = fleetPools.get(i);
@@ -601,7 +649,7 @@ public class RoutingService {
     }
 
     // =========================================================
-    // Optimize Ã¢â‚¬â€œ LuÃ¡Â»â€œng chÃƒÂ­nh
+    // Optimize – Luồng chính
     // =========================================================
     @Transactional
     public Map<String, Object> optimize(boolean includeGeometry) {
@@ -620,7 +668,7 @@ public class RoutingService {
 
         List<RegionRestriction> dbRestrictions = restrictionRepository.findAllRestrictions();
 
-        // TÃƒÂ¡ch luÃ¡Â»â€œng
+        // Tách luồng
         List<Order> heavyOrders = new ArrayList<>();
         List<Order> lightOrders = new ArrayList<>();
         for (Order o : orders) {

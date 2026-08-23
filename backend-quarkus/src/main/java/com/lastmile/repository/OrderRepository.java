@@ -11,7 +11,7 @@ import java.util.List;
 public class OrderRepository implements PanacheRepositoryBase<Order, Integer> {
 
     /**
-     * Láº¥y táº¥t cáº£ Ä‘Æ¡n hÃ ng Ä‘ang chá» xá»­ lÃ½ (status = PENDING).
+     * Lấy tất cả đơn hàng đang chờ xử lý (status = PENDING).
      */
     public List<Order> findPending() {
         return list("status", OrderStatus.PENDING);

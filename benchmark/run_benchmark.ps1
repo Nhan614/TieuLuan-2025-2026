@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+
 
 # ============================================================
 # run_benchmark.ps1
@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 #   5. Lưu kết quả JSON và log
 #
 # Chạy:
-#   .\benchmark\run_benchmark.ps1
+#  powershell -ExecutionPolicy Bypass -File .\benchmark\run_benchmark.ps1
 #
 # Chỉ chạy Medium:
 #   .\benchmark\run_benchmark.ps1 -Scenario medium
@@ -32,6 +32,8 @@ param(
     [string]$Target   = "both",
     [switch]$SkipSeed
 )
+
+$ErrorActionPreference = "Stop"
 
 # ============================================================
 # CẤU HÌNH

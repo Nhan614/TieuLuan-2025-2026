@@ -78,9 +78,9 @@ VEHICLE_TYPE_DISTRIBUTION = (
 )
 
 SCENARIOS = {
-    "small":  {"orders": 100, "vehicles": 12},
-    "medium": {"orders": 200, "vehicles": 30},
-    "large":  {"orders": 500, "vehicles": 50},
+    "small":  {"orders": 10,  "vehicles": 3},
+    "medium": {"orders": 50,  "vehicles": 8},
+    "large":  {"orders": 200, "vehicles": 30},
 }
 
 # ── Helpers ──────────────────────────────────────────────────

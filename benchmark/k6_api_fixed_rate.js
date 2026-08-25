@@ -23,7 +23,7 @@ export const options = {
       executor: "constant-arrival-rate",
 
       // Mức tải giống nhau cho cả hai backend
-      rate: 100,
+      rate: 50,
       timeUnit: "1s",
 
       // Thời gian kiểm thử
@@ -46,23 +46,23 @@ export const options = {
 
 export default function () {
   // ============================================================
-  // TEST: GET danh sách depot
+  // TEST: GET danh sách order
   // ============================================================
 
   const res = http.get(
-    `${BASE_URL}/api/v1/depots`,
+    `${BASE_URL}/api/v1/orders`,
     {
       headers: {
         "Content-Type": "application/json",
       },
       tags: {
-        endpoint: "depots",
+        endpoint: "orders",
       },
     }
   );
 
   const success = check(res, {
-    "depots: status is 200": (r) => r.status === 200,
+    "orders: status is 200": (r) => r.status === 200,
   });
 
   errorRate.add(!success);

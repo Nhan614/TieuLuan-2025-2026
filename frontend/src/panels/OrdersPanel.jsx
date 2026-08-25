@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { ordersApi } from '../api/apiClient';
 import CrudModal from '../components/CrudModal';
+import MapPickerModal from '../components/MapPickerModal';
 
 const STATUS_LABEL = {
   PENDING:    '⏳ Chờ',
@@ -44,6 +45,9 @@ const OrdersPanel = ({ backend }) => {
   const [form,       setForm]       = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);
+
+  // Map picker
+  const [mapPickerOpen, setMapPickerOpen] = useState(false);
 
   // Delete confirm
   const [deleteId, setDeleteId] = useState(null);
@@ -272,6 +276,26 @@ const OrdersPanel = ({ backend }) => {
 
             <div className="form-section-title">Tọa độ</div>
 
+            {/* Map picker button – full width */}
+            <div className="form-group span-2" style={{ marginBottom: '4px' }}>
+              <button
+                type="button"
+                onClick={() => setMapPickerOpen(true)}
+                style={{
+                  width: '100%', padding: '7px 12px',
+                  background: 'var(--color-surface)',
+                  border: '1px dashed var(--color-border)',
+                  borderRadius: '6px', cursor: 'pointer',
+                  fontSize: '12px', color: 'var(--color-accent)',
+                  fontWeight: '600', transition: 'background 0.2s',
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = 'var(--color-surface-2)'}
+                onMouseLeave={e => e.currentTarget.style.background = 'var(--color-surface)'}
+              >
+                📍 Chọn vị trí trên bản đồ
+              </button>
+            </div>
+
             <div className="form-group">
               <label className="form-label">Latitude <span className="required">*</span></label>
               <input className="form-input" type="number" step="0.000001" value={form.latitude}
@@ -326,6 +350,19 @@ const OrdersPanel = ({ backend }) => {
             </div>
           </div>
         </CrudModal>
+      )}
+
+      {/* Map Picker Modal */}
+      {mapPickerOpen && (
+        <MapPickerModal
+          initialLat={form.latitude}
+          initialLng={form.longitude}
+          orders={orders}
+          onConfirm={(lat, lng) => {
+            setForm(f => ({ ...f, latitude: lat, longitude: lng }));
+          }}
+          onClose={() => setMapPickerOpen(false)}
+        />
       )}
 
       {/* Delete Confirm */}

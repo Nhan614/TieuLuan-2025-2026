@@ -1,9 +1,8 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { routingApi, DEFAULT_BACKEND } from './api/apiClient';
-import Header  from './components/Header';
+import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import MapView from './components/MapView';
-import Timeline from './components/Timeline';
 
 /** Màu sắc phân biệt cho từng tuyến */
 const generateDistinctColor = (index, total) => {
@@ -13,13 +12,13 @@ const generateDistinctColor = (index, total) => {
 
 const RouteMap = () => {
   // ─── State ───────────────────────────────────────────────
-  const [data,            setData]            = useState(null);
-  const [loading,         setLoading]         = useState(false);
-  const [error,           setError]           = useState(null);
-  const [backend,         setBackend]         = useState(DEFAULT_BACKEND);  // 'quarkus' mặc định
-  const [responseTime,    setResponseTime]    = useState(null);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [backend, setBackend] = useState(DEFAULT_BACKEND);  // 'quarkus' mặc định
+  const [responseTime, setResponseTime] = useState(null);
   const [visibleVehicles, setVisibleVehicles] = useState(new Set());
-  const [focusTarget,     setFocusTarget]     = useState(null);             // {center, zoom}
+  const [focusTarget, setFocusTarget] = useState(null);             // {center, zoom}
 
   // ─── Fetch optimize ──────────────────────────────────────
   const fetchRoutes = useCallback(async (selectedBackend) => {
@@ -29,7 +28,7 @@ const RouteMap = () => {
 
     const t0 = performance.now();
     try {
-      const res    = await routingApi.optimize(selectedBackend);
+      const res = await routingApi.optimize(selectedBackend);
       const result = res?.data || res;
       const elapsed = Math.round(performance.now() - t0);
       setResponseTime(elapsed);
@@ -82,21 +81,21 @@ const RouteMap = () => {
     let dist = 0, dur = 0, active = 0, wCap = 0, wUsed = 0;
 
     data.routes.forEach(r => {
-      wCap  += r.weight_capacity || 1000;
+      wCap += r.weight_capacity || 1000;
       wUsed += r.weight_used || r.demand || 0;
       if (visibleVehicles.has(r.vehicle_code)) {
         dist += r.distance || 0;
-        dur  += r.duration || 0;
+        dur += r.duration || 0;
         active++;
       }
     });
 
     return {
-      totalDist:      (dist / 1000).toFixed(1),
-      totalDuration:  Math.round(dur / 60),
+      totalDist: (dist / 1000).toFixed(1),
+      totalDuration: Math.round(dur / 60),
       activeVehicles: active,
       unassignedCount: data.unassigned_orders?.length || data.summary?.unassigned_count || 0,
-      avgWeightUtil:  wCap > 0 ? Math.round((wUsed / wCap) * 100) : 0,
+      avgWeightUtil: wCap > 0 ? Math.round((wUsed / wCap) * 100) : 0,
     };
   }, [data, visibleVehicles]);
 
@@ -135,16 +134,12 @@ const RouteMap = () => {
           unassignedCount={stats.unassignedCount}
         />
 
-        {/* Right: Map + Timeline */}
+        {/* Right: Map */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
           <MapView
             data={data}
             visibleVehicles={visibleVehicles}
             focusTarget={focusTarget}
-          />
-          <Timeline
-            data={data}
-            visibleVehicles={visibleVehicles}
           />
         </div>
       </div>

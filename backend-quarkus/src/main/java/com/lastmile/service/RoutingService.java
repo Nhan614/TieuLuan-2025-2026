@@ -105,7 +105,6 @@ public class RoutingService {
             normFeatures.add(new double[] { nLat, nLon, nTw });
         }
 
-        // Init Centroids bằng Random.sample kiểu python (lấy ngẫu nhiên k phần tử)
         List<Integer> indices = new ArrayList<>();
         for (int i = 0; i < points.size(); i++)
             indices.add(i);

@@ -50,10 +50,6 @@ public class OsrmService {
         String locationStr = buildLocationString(coordinates);
         String url = baseUrl + "/table/v1/driving/" + locationStr + "?annotations=distance,duration";
 
-        System.out.println("================================");
-        System.out.println("OSRM URL:");
-        System.out.println(url);
-
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
@@ -62,8 +58,6 @@ public class OsrmService {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            System.out.println("Status: " + response.statusCode());
-            System.out.println("================================");
 
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode distancesNode = root.get("distances");

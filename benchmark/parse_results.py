@@ -12,7 +12,7 @@ Hỗ trợ:
         HTTP Response Time:
             Min, Avg, p50, p90, p95, Max
         Solver Time:
-            Min, Avg, p95, Max
+            Min, Avg, p50, p90, p95, Max
 """
 
 import os
@@ -138,11 +138,13 @@ def extract_metrics(data):
             "resp_max": http_values.get("max", 0),
 
             # ============================
-            # SOLVER TIME
+            # SOLVER TIME (ĐÃ ĐỒNG BỘ ĐẦY ĐỦ 6 CHỈ SỐ)
             # ============================
 
             "solver_min": solver_values.get("min", 0),
             "solver_avg": solver_values.get("avg", 0),
+            "solver_p50": solver_values.get("med", 0),
+            "solver_p90": solver_values.get("p(90)", 0),
             "solver_p95": solver_values.get("p(95)", 0),
             "solver_max": solver_values.get("max", 0),
         }
@@ -294,7 +296,7 @@ def main():
     # HEADER
     # ========================================================
 
-    W = 100
+    W = 105
 
     sep = "=" * W
 
@@ -307,8 +309,7 @@ def main():
     print(sep)
 
     # ========================================================
-    # BẢNG 5.1
-    # THROUGHPUT + ERROR RATE
+    # BẢNG 5.1: THROUGHPUT + ERROR RATE
     # ========================================================
 
     print(
@@ -352,12 +353,11 @@ def main():
                 )
 
     # ========================================================
-    # BẢNG 5.2
-    # HTTP RESPONSE TIME
+    # BẢNG 5.2: HTTP RESPONSE TIME
     # ========================================================
 
     print(
-        "\n--- BANG 5.2: THOI GIAN HTTP END-TO-END (ms) ---"
+        "\n--- BANG 5.2: THOI GIAN HTTP RESPONSE TIME (ms) ---"
     )
 
     print(
@@ -397,58 +397,48 @@ def main():
                 )
 
     # ========================================================
-    # BẢNG 5.5
-    # SOLVER TIME
+    # BẢNG 5.3: SOLVER TIME (ĐÃ ĐỒNG BỘ ĐỊNH DẠNG VỚI BẢNG 5.2)
     # ========================================================
 
     print(
-        "\n--- BANG 5.5: THOI GIAN THUAT TOAN VRP - SOLVER TIME (ms) ---"
+        "\n--- BANG 5.3: THOI GIAN THUAT TOAN VRP - SOLVER TIME (ms) ---"
     )
 
     print(
-        "{:<12} | {:>10} | {:>10} | {:>10} | {:>10} | {:>10} | {:>10} | {:>10} | {:>10}".format(
+        "{:<12} | {:<10} | {:>10} | {:>10} | {:>10} | {:>10} | {:>10} | {:>10}".format(
             "Kich ban",
-            "FA Min",
-            "FA Avg",
-            "FA p95",
-            "FA Max",
-            "QU Min",
-            "QU Avg",
-            "QU p95",
-            "QU Max"
+            "Backend",
+            "Min",
+            "Avg",
+            "p50",
+            "p90",
+            "p95",
+            "Max"
         )
     )
 
-    print("-" * 115)
+    print("-" * 105)
 
     for scenario in scenarios:
 
-        fa = results["fastapi"].get(
-            scenario,
-            {}
-        )
+        for backend in backends:
 
-        qu = results["quarkus"].get(
-            scenario,
-            {}
-        )
+            if scenario in results[backend]:
 
-        print(
-            "{:<12} | {:>10.2f} | {:>10.2f} | {:>10.2f} | {:>10.2f} | {:>10.2f} | {:>10.2f} | {:>10.2f} | {:>10.2f}".format(
+                m = results[backend][scenario]
 
-                scenario,
-
-                fa.get("solver_min", 0),
-                fa.get("solver_avg", 0),
-                fa.get("solver_p95", 0),
-                fa.get("solver_max", 0),
-
-                qu.get("solver_min", 0),
-                qu.get("solver_avg", 0),
-                qu.get("solver_p95", 0),
-                qu.get("solver_max", 0)
-            )
-        )
+                print(
+                    "{:<12} | {:<10} | {:>10.2f} | {:>10.2f} | {:>10.2f} | {:>10.2f} | {:>10.2f} | {:>10.2f}".format(
+                        scenario,
+                        backend,
+                        m["solver_min"],
+                        m["solver_avg"],
+                        m["solver_p50"],
+                        m["solver_p90"],
+                        m["solver_p95"],
+                        m["solver_max"]
+                    )
+                )
 
     # ========================================================
     # KẾT THÚC
